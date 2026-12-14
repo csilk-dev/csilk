@@ -63,7 +63,9 @@ option(CSILK_BUILD_STABLE "Enable all T2 supported optional domain modules (DB, 
 
 option(CSILK_ENABLE_DB            "Build database drivers, migrations, and connection pools (requires SQLite3)" ${CSILK_BUILD_STABLE})
 option(CSILK_DB_USE_CORM          "Back csilk_db built-in sqlite/postgres drivers with CORM" OFF)
-set(CSILK_CORM_SOURCE_DIR "" CACHE PATH "Optional local path to CORM source tree when CSILK_DB_USE_CORM=ON (otherwise find_package(corm))")
+set(CSILK_CORM_SOURCE_DIR     ""                                        CACHE PATH   "Optional local path to CORM source tree when CSILK_DB_USE_CORM=ON")
+set(CSILK_CORM_GIT_REPOSITORY "https://github.com/quintin-lee/CORM.git" CACHE STRING "CORM Git repository URL when fetching via FetchContent")
+set(CSILK_CORM_GIT_TAG        "v1.0.3"                                  CACHE STRING "CORM Git tag/ref to fetch via FetchContent when CSILK_DB_USE_CORM=ON")
 option(CSILK_ENABLE_MQ            "Build message queue, PubSub, and WAL" ${CSILK_BUILD_STABLE})
 option(CSILK_ENABLE_OBSERVABILITY "Build OTLP tracing, CPU flamegraph profiler, and Admin/APM dashboard" ${CSILK_BUILD_STABLE})
 option(CSILK_ENABLE_OPENAPI "Build OpenAPI 3.0 generator and Swagger UI endpoints" ${CSILK_BUILD_STABLE})
