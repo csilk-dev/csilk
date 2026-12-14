@@ -30,6 +30,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "../../test_compat.h"
 #include "csilk/core/json/json.h"
 #include "csilk/core/sync.h"
 #include "csilk/csilk.h"
@@ -512,7 +513,8 @@ test_concurrent_file_pool_and_stats(void)
 {
     printf("[8] test_concurrent_file_pool_and_stats...\n");
     char db_path[128], wal_path[144], shm_path[144];
-    snprintf(db_path, sizeof(db_path), "/tmp/csilk_parity_%ld.db", (long)getpid());
+    snprintf(
+        db_path, sizeof(db_path), "%s/csilk_parity_%ld.db", csilk_test_tmpdir(), (long)getpid());
     snprintf(wal_path, sizeof(wal_path), "%s-wal", db_path);
     snprintf(shm_path, sizeof(shm_path), "%s-shm", db_path);
     remove(db_path);
