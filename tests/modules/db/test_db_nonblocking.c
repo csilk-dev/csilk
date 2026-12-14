@@ -220,7 +220,7 @@ test_mock_driver_nonblocking(void)
 static void
 test_driver_vtables(void)
 {
-#ifdef HAS_POSTGRES
+#if defined(HAS_POSTGRES) && !defined(CSILK_DB_USE_CORM)
     assert(csilk_db_postgres_driver.set_nonblocking != NULL);
     assert(csilk_db_postgres_driver.query_async != NULL);
     assert(csilk_db_postgres_driver.exec_async != NULL);

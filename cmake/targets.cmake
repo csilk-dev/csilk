@@ -25,6 +25,7 @@ function(csilk_compile_setup TARGET)
       "$<$<NOT:$<BOOL:${WIN32}>>:_GNU_SOURCE>"
       "$<$<BOOL:${CSILK_HAS_POSTGRES}>:HAS_POSTGRES>"
       "$<$<BOOL:${CSILK_ENABLE_DB}>:CSILK_HAS_DB=1>"
+      "$<$<BOOL:${CSILK_DB_USE_CORM}>:CSILK_DB_USE_CORM=1>"
       "$<$<BOOL:${CSILK_ENABLE_MQ}>:CSILK_HAS_MQ=1>"
       "$<$<BOOL:${CSILK_ENABLE_OBSERVABILITY}>:CSILK_HAS_OBSERVABILITY=1>"
       "$<$<BOOL:${CSILK_ENABLE_OPENAPI}>:CSILK_HAS_OPENAPI=1>"
@@ -340,6 +341,9 @@ if(CSILK_ENABLE_DB)
   if(TARGET csilk::pq)
     csilk_link_module(csilk_db csilk::pq)
   endif()
+  if(CSILK_DB_USE_CORM)
+    csilk_link_module(csilk_db corm::corm)
+  endif()
 endif()
 if(CSILK_ENABLE_OBSERVABILITY)
   csilk_link_module(csilk_observability csilk_app csilk_http csilk_runtime csilk_base Threads::Threads)
@@ -469,6 +473,9 @@ if(CSILK_BUILD_SHARED)
     target_link_libraries(csilk_shared PRIVATE SQLite3::SQLite3)
     if(TARGET csilk::pq)
       target_link_libraries(csilk_shared PRIVATE csilk::pq)
+    endif()
+    if(CSILK_DB_USE_CORM)
+      target_link_libraries(csilk_shared PRIVATE corm::corm)
     endif()
   endif()
   if(TARGET csilk::yaml)

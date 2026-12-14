@@ -116,12 +116,16 @@ set(CSILK_DB_SOURCES
     src/modules/db/db_query.c
     src/modules/db/db_query_param.c
     src/modules/db/db_stmt.c
-    src/modules/db/sqlite.c
     src/modules/db/tx_scope.c
     src/modules/db/migration/migration_checksum.c
     src/modules/db/migration/migration_engine.c
     src/modules/db/migration/migration_lock.c
 )
+if(CSILK_DB_USE_CORM)
+  list(APPEND CSILK_DB_SOURCES src/modules/db/corm_driver.c)
+else()
+  list(APPEND CSILK_DB_SOURCES src/modules/db/sqlite.c)
+endif()
 
 # ── Web Protocol Module (WebSocket, SSE — Web Core) ──────────────────────
 set(CSILK_PROTOCOLS_SOURCES

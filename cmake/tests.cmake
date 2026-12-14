@@ -314,6 +314,7 @@ if(CSILK_ENABLE_DB)
       test_db_postgres
       test_db_abstraction
       test_db_nonblocking
+      test_db_corm_parity
       test_db
   )
 endif()

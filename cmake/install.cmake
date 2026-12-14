@@ -173,6 +173,10 @@ if(CSILK_HAS_POSTGRES)
   string(APPEND CSILK_DB_PC_REQUIRES_PRIVATE " libpq")
   string(APPEND CSILK_DB_PC_LIBS_PRIVATE " -lpq")
 endif()
+if(CSILK_DB_USE_CORM)
+  string(APPEND CSILK_DB_PC_REQUIRES_PRIVATE " corm")
+  string(APPEND CSILK_DB_PC_LIBS_PRIVATE " -lcorm")
+endif()
 
 # Observability
 set(CSILK_OBSERVABILITY_PC_REQUIRES "csilk-app csilk-http csilk-runtime csilk-base")
