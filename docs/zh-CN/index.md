@@ -4,84 +4,66 @@
 
 [English](../index.md) | [中文](index.md)
 
-csilk 是一个轻量级（静态二进制文件约 150KB，每 1 万个保持连接约 < 2MB RSS）的 C 语言 HTTP Web 框架，在通用硬件上实现了 **10K QPS 下 P99 延迟 ≤ 5ms**。基于 **libuv（默认）或 io_uring（可选，仅 Linux）**、llhttp、nghttp2 和 cJSON 构建，单工作线程模式下可实现约 50K QPS 的吞吐量，16 核多工作线程模式下线性扩展至约 200K QPS。开发者 **必须**使用支持 C23 的编译器（GCC 13+ 或 Clang 19+）进行编译。公共 API **必须**通过 `csilk_ctx_t*` 不透明句柄使用——直接访问结构体 **不属于** 稳定 ABI 的一部分。所有资源管理 **应该**优先使用 arena 分配（每次分配约 3 条 CPU 指令，重置 ≤ 5ns）而非堆 `malloc`/`free`。
+csilk 是一个轻量级（静态二进制文件约 150KB，每 1 万个保持连接约 < 2MB RSS）的 C 语言 HTTP Web 框架，在通用硬件上实现了 **10K QPS 下 P99 延迟 ≤ 5ms**。基于 **libuv（Linux 支持运行时 `UV_USE_IO_URING=1`）**、llhttp、nghttp2 和 yyjson 构建，单工作线程模式下可实现约 50K QPS 的吞吐量，16 核多工作线程模式下线性扩展至约 200K QPS。开发者 **必须**使用支持 C23 的编译器（GCC 13+ 或 Clang 19+）进行编译。公共 API **必须**通过 `csilk_ctx_t*` 不透明句柄使用——直接访问结构体 **不属于** 稳定 ABI 的一部分。所有资源管理 **应该**优先使用 arena 分配（每次分配约 3 条 CPU 指令，重置 ≤ 5ns）而非堆 `malloc`/`free`。
 
 ## 项目架构概览
 
 ```mermaid
 %%{init: {'theme': 'base', 'themeVariables': {'background': '#2E3440','primaryColor':'#81A1C1','primaryBorderColor':'#4C566A','primaryTextColor':'#ECEFF4','secondaryColor':'#3B4252','secondaryBorderColor':'#434C5E','secondaryTextColor':'#D8DEE9','lineColor':'#81A1C1','textColor':'#ECEFF4','mainBkg':'#3B4252','nodeBorder':'#4C566A','clusterBkg':'#2E3440','clusterBorder':'#4C566A','titleColor':'#ECEFF4','edgeLabelBackground':'#3B4252','nodeTextColor':'#ECEFF4'}, 'flowchart': {'htmlLabels': true, 'curve': 'basis'}}}%%
 graph TB
-    subgraph Application
-        H["fa:fa-code Business Handlers"]
-        APP["fa:fa-cube csilk_app_t (High-Level API)"]
+    subgraph Application["fa:fa-code 应用层 & T1 csilk_app"]
+        H["fa:fa-code 业务处理器"]
+        APP["fa:fa-cube csilk_app_t 与路由组"]
+        CORE_MW["fa:fa-plug 核心内置中间件<br/>Recovery | Logger | CORS | Gzip | Static | Multipart | SSE | RequestID | Validate"]
     end
 
-    subgraph Middleware_Layer["fa:fa-shield Middleware Layer"]
-        REC["fa:fa-medkit Recovery"]
-        LOG["fa:fa-pencil Logger"]
-        AUTH["fa:fa-key Auth"]
-        CORS["fa:fa-globe CORS"]
-        RT["fa:fa-clock-o Rate Limit"]
-        SLIM["fa:fa-sliders Sliding Limiter"]
-        CB["fa:fa-bolt Circuit Breaker"]
-        OTLP["fa:fa-eye OTLP Trace & APM Dashboard"]
-        GRPC["fa:fa-exchange gRPC Gateway"]
-        CSRF["fa:fa-shield CSRF"]
-        ST["fa:fa-folder-open Static Files"]
-        GZ["fa:fa-archive Gzip"]
-        SSE["fa:fa-bullhorn SSE"]
-        MP["fa:fa-upload Multipart"]
-        JWT["fa:fa-tag JWT"]
-        MET["fa:fa-bar-chart Metrics"]
-        RID["fa:fa-tag RequestID"]
-        SES["fa:fa-cookie Session"]
-        VAL["fa:fa-check-square Validate"]
-        WAF["fa:fa-fire WAF / eBPF XDP WAF"]
+    subgraph T1_Core["fa:fa-cogs T1 Web Core (base -> runtime -> http -> app)"]
+        SRV["fa:fa-server Server 与多 Worker<br/>(libuv + SO_REUSEPORT)"]
+        H12["fa:fa-exchange HTTP/1.1 (llhttp) | HTTP/2 (nghttp2)<br/>WebSocket | TLS/SNI | 出站 HTTP 客户端"]
+        RTR["fa:fa-sitemap Trie + SIMD 路由与 RCU 热重载"]
+        CTX["fa:fa-memory Context (csilk_ctx_t) 与 Arena 分配器"]
+        CFG["fa:fa-cog YAML 配置与插件/SPI 加载器"]
     end
 
-    subgraph Core_Framework["fa:fa-cogs Core Framework"]
-        S["fa:fa-server Server (libuv / io_uring backend)"]
-        R["fa:fa-sitemap Router (Radix Tree)"]
-        G["fa:fa-folder Group (prefix routing)"]
-        C["fa:fa-exchange Context (req/res lifecycle)"]
-        AR["fa:fa-database Arena Allocator"]
-        WS["fa:fa-plug WebSocket"]
-        CFG["fa:fa-cog Config (YAML)"]
-        RF["fa:fa-search Reflection Engine"]
-        AI_ENG["fa:fa-robot AI Unified Engine"]
+    subgraph T2_Modules["fa:fa-cubes T2 可选领域模块 (CSILK_BUILD_STABLE=ON)"]
+        MW_T2["fa:fa-shield csilk_middleware<br/>JWT/JWKS | Session | 限流 | WAF | CSRF | 熔断器"]
+        DB_T2["fa:fa-database csilk_db<br/>SQLite / PostgreSQL (+ 可选 CORM) 与迁移引擎"]
+        MQ_T2["fa:fa-envelope csilk_mq<br/>事件总线 | PubSub | 组提交 WAL"]
+        OBS_T2["fa:fa-eye csilk_observability<br/>指标 | OTLP 追踪 | 火焰图 | Admin/APM 面板"]
+        OAPI_T2["fa:fa-book csilk_openapi<br/>OpenAPI 3.0 | Swagger UI | 结构体反射"]
     end
 
-    subgraph Dependencies
-        UV["fa:fa-cogs libuv / io_uring (async I/O)"]
-        LL["fa:fa-file-code llhttp (HTTP/1.1 parser)"]
-        NG["fa:fa-code-fork nghttp2 (HTTP/2 parser)"]
-        JSON["fa:fa-code cJSON"]
-        YAML["fa:fa-file-text libyaml"]
-        Z["fa:fa-archive zlib"]
-        CURL["fa:fa-download libcurl"]
+    subgraph Contrib_Ext["fa:fa-puzzle-piece 独立扩展 contrib/ 与伴生仓库"]
+        CONTRIB["fa:fa-plug contrib/: HTTP/3 (ngtcp2) | gRPC | Permission | WASM | db-drivers"]
+        AI_REPO["fa:fa-robot 伴生仓库: csilk-dev/csilk-ai (AI / Vector / Raft / MCP)"]
     end
 
-    S --> CFG
-    S --> UV
-    S --> LL
-    RF --> JSON
-    AI_ENG --> CURL
-    AI_ENG --> JSON
-    GZ --> Z
-    C --> JSON
+    subgraph Dependencies["fa:fa-hdd 核心依赖"]
+        UV["fa:fa-cogs libuv (Linux 支持 UV_USE_IO_URING=1)"]
+        LL["fa:fa-file-code llhttp & nghttp2"]
+        YY["fa:fa-code yyjson"]
+        SSL["fa:fa-lock OpenSSL (TLS 1.3)"]
+        YAML["fa:fa-file-text libyaml & zlib"]
+    end
 
-    CORS --> C
-    RT --> C
-    CSRF --> C
-    ST --> C
-    GZ --> C
-    SSE --> C
-    MP --> C
-    S --> R
-    S --> C
-    G --> R
-    C --> AR
-    S --> WS
+    H --> APP
+    APP --> CORE_MW
+    CORE_MW --> CTX
+    APP --> SRV
+    SRV --> H12
+    SRV --> RTR
+    SRV --> CFG
+    H12 --> CTX
+    MW_T2 --> CTX
+    OBS_T2 --> SRV
+    OAPI_T2 --> APP
+    CONTRIB -.->|SPI| SRV
+    AI_REPO -.->|SPI| SRV
+    SRV --> UV
+    H12 --> LL
+    H12 --> SSL
+    CTX --> YY
+    CFG --> YAML
 ```
 
 ## 关键资源

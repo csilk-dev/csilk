@@ -2,11 +2,11 @@
 
 > **Version**: 2.0.3 | **Last updated**: 2026-12-10
 
-csilk is a lightweight (~150KB static binary, < 2MB RSS per 10K keep-alive connections) HTTP web framework written in C, delivering **P99 latency ≤ 5ms under 10K QPS** on commodity hardware. It adopts a **layered event-driven architecture** combined with an **onion middleware model**, inspired by Go's Gin framework and powered by libuv (default) or io_uring (optional, Linux-only), llhttp, nghttp2, and cJSON. The framework supports zero-copy HTTP parsing, SIMD-accelerated radix-tree routing, and lock-free per-worker connection pools for multi-core scalability.
+csilk is a lightweight (~150KB static binary, < 2MB RSS per 10K keep-alive connections) HTTP web framework written in C, delivering **P99 latency ≤ 5ms under 10K QPS** on commodity hardware. It adopts a **layered event-driven architecture** combined with an **onion middleware model**, inspired by Go's Gin framework and powered by libuv (with Linux `UV_USE_IO_URING=1` runtime support), llhttp, nghttp2, and yyjson. The framework supports zero-copy HTTP parsing, SIMD-accelerated radix-tree routing, and lock-free per-worker connection pools for multi-core scalability.
 
-**Stability & Ecosystem Guarantees (v1.0 LTS)**:
-* **ABI Stability**: Opaque handle API boundary (`csilk_ctx_t*`, `csilk_app_t*`, etc.) strictly enforced via `cmake/libcsilk.map`, with `SOVERSION 1` locked in `cmake/targets.cmake` to guarantee binary compatibility for the entire `1.x` cycle.
-* **WASM Plugin Sandbox**: Native WebAssembly plugin runtime with binary LEB128 section validation and instruction fuel budget circuit breakers.
+**Stability & Ecosystem Guarantees (v2.0.3 / SOVERSION 5)**:
+* **ABI Stability**: Opaque handle API boundary (`csilk_ctx_t*`, `csilk_app_t*`, etc.) strictly enforced via `cmake/libcsilk.map`, with `SOVERSION 5` locked in `cmake/targets.cmake` and bidirectional T2 symbol freeze in `cmake/abi_t2/`.
+* **WASM Plugin Sandbox**: Standalone `contrib/wasm` WebAssembly plugin runtime with binary LEB128 section validation and instruction fuel budget circuit breakers.
 * **Global Package Ecosystem**: Verified ports for `vcpkg`, `Conan 2.0+`, and Homebrew formula (`Formula/csilk.rb`), plus PyPI Trusted Publishing pipeline (OIDC).
 
 ---
@@ -37,99 +37,95 @@ csilk is a lightweight (~150KB static binary, < 2MB RSS per 10K keep-alive conne
   'flowchart': {'htmlLabels': true, 'curve': 'basis'}
 }}%%
 graph TB
-    subgraph layer1["fa:fa-code Layer 1: Application"]
+    subgraph layer1["fa:fa-code Layer 1: Application (csilk_app)"]
         H["fa:fa-users User Handlers & Business Logic"]
-        APP["fa:fa-cube csilk_app_t (Convenience Wrapper)"]
+        APP["fa:fa-cube csilk_app_t & Route Groups"]
+        CORE_MW["fa:fa-plug Core Middleware<br/>Recovery | Logger | CORS | Gzip | Static | Multipart | SSE | RequestID | Validate"]
     end
 
-    subgraph layer2["fa:fa-layer-group Layer 2: Middleware"]
-        MW["fa:fa-plug Recovery | Logger | CORS | Auth | JWT | WAF | eBPF XDP WAF<br/>RateLimit | CSRF | Static | Gzip | SSE | Multipart | OTLP APM Dashboard<br/>Metrics | RequestID | Validate | Session"]
+    subgraph layer2["fa:fa-layer-group Layer 2: T2 Optional Modules (CSILK_BUILD_STABLE=ON)"]
+        MW_T2["fa:fa-shield csilk_middleware<br/>JWT/JWKS | Session | RateLimit | CSRF | WAF | CircuitBreaker"]
+        DB_T2["fa:fa-database csilk_db<br/>SQLite / PostgreSQL (+ optional CORM) & Migrations"]
+        MQ_T2["fa:fa-envelope csilk_mq<br/>Event Bus | PubSub | Group-Commit WAL"]
+        OBS_T2["fa:fa-chart-line csilk_observability<br/>Prometheus /metrics | OTLP Trace | Flamegraph | Admin & APM /admin/apm"]
+        OAPI_T2["fa:fa-book csilk_openapi<br/>OpenAPI 3.0 | Swagger UI | Reflection Engine"]
     end
 
-    subgraph layer3["fa:fa-cogs Layer 3: Core Engine"]
-        subgraph req_proc["fa:fa-bolt Request Processing"]
+    subgraph layer3["fa:fa-cogs Layer 3: T1 Web Core Engine (base -> runtime -> http)"]
+        subgraph req_proc["fa:fa-bolt Request & Memory"]
             CTX["fa:fa-exchange-alt Context (csilk_ctx_t)"]
             ARENA["fa:fa-memory Arena Allocator"]
-            HOOKS["fa:fa-anchor Hook System"]
+            HOOKS["fa:fa-anchor Hook System & Defer"]
         end
-        subgraph ai_data["fa:fa-brain AI & Data"]
-            AI["fa:fa-robot AI Unified Engine"]
-            VEC["fa:fa-project-diagram Embedded SIMD Vector Engine (AVX2 HNSW)"]
-            DB["fa:fa-database DB Abstraction (SQLite/MySQL/PG/MongoDB)"]
-            REFL["fa:fa-magic Reflection Engine"]
-        end
-        subgraph routing["fa:fa-random Routing"]
-            RTR["fa:fa-sitemap Router (Radix Tree)"]
-            GRP["fa:fa-folder-open Group (Hierarchical)"]
+        subgraph routing["fa:fa-random Routing & Runtime"]
+            RTR["fa:fa-sitemap Trie + SIMD Router & RCU Hot-Reload"]
+            CFG["fa:fa-cog YAML Config & Plugin/SPI Loader"]
         end
         subgraph network["fa:fa-network-wired Network & Protocol"]
-            SRV["fa:fa-server Server (libuv TCP / io_uring)"]
-            HTTP["fa:fa-code llhttp Parser"]
-            TLS["fa:fa-lock OpenSSL (TLS/SSL)"]
+            SRV["fa:fa-server Server (libuv TCP + SO_REUSEPORT)"]
+            HTTP["fa:fa-code HTTP/1.1 (llhttp) & HTTP/2 (nghttp2)"]
+            TLS["fa:fa-lock OpenSSL (TLS 1.3 / SNI)"]
             WS["fa:fa-plug WebSocket Engine"]
         end
     end
 
-    subgraph layer4["fa:fa-hdd Layer 4: Infrastructure"]
-        UV["fa:fa-sync-alt libuv / io_uring\n(Event Loop + Thread Pool)"]
-        CJ["fa:fa-file-code cJSON"]
+    subgraph layer4["fa:fa-hdd Layer 4: Core Dependencies"]
+        UV["fa:fa-sync-alt libuv<br/>(UV_USE_IO_URING=1 on Linux)"]
+        YY["fa:fa-file-code yyjson"]
         YAML["fa:fa-file-alt libyaml"]
         ZLIB["fa:fa-compress zlib"]
         SSL["fa:fa-key OpenSSL"]
-        CURL["fa:fa-download libcurl"]
-        MQ["fa:fa-envelope csilk_mq_t\n(Message Queue)"]
     end
 
-    subgraph observability["fa:fa-chart-line Observability"]
-        METRICS["fa:fa-chart-bar Prometheus /metrics"]
-        ADMIN["fa:fa-tachometer-alt Admin Dashboard /admin"]
-        ADMIN_STATS["fa:fa-chart-pie Admin Stats /admin/stats"]
-        APM["fa:fa-chart-line Single-Page Web APM Dashboard /admin/apm"]
-        ADMIN_WS["fa:fa-comment-alt Admin WS /admin/ws"]
+    subgraph ext_eco["fa:fa-puzzle-piece Standalone contrib/ & Companion"]
+        CONTRIB["fa:fa-plug contrib/: HTTP/3 (ngtcp2) | gRPC | Permission | WASM | db-drivers"]
+        AI_REPO["fa:fa-robot csilk-dev/csilk-ai (AI / Vector / Raft / Workflow / MCP)"]
     end
 
-    H --> CTX
+    H --> APP
+    APP --> CORE_MW
+    CORE_MW --> CTX
     APP --> SRV
-    MW --> CTX
+    MW_T2 --> CTX
+    OAPI_T2 --> APP
+    OBS_T2 --> SRV
     SRV --> RTR
     SRV --> CTX
     SRV --> HTTP
     SRV --> TLS
     SRV --> WS
-    AI --> CURL
-    AI --> CJ
-    GRP --> RTR
+    SRV --> CFG
     CTX --> ARENA
+    CTX --> HOOKS
     SRV --> UV
     HTTP --> UV
     TLS --> SSL
     WS --> UV
-    SRV --> CJ
-    SRV --> YAML
-    SRV --> ZLIB
-    SRV --> MQ
-    ADMIN --> METRICS
-    ADMIN --> SRV
-    ADMIN --> MQ
+    CTX --> YY
+    CFG --> YAML
+    CORE_MW --> ZLIB
+    CONTRIB -.->|SPI| SRV
+    AI_REPO -.->|SPI| SRV
 ```
 
 ---
 
 ### 1.1 Modular Sub-Library Decomposition
 
-csilk is decomposed into modular targets available as both static (`.a`) and dynamic (`.so`) libraries, allowing applications to link only what they need:
+csilk is decomposed into 4 always-built T1 Web Core targets plus 5 in-repo T2 optional modules (alongside the `csilk::csilk` umbrella), available as both static (`.a`) and dynamic (`.so`) libraries:
 
 | Module Target | Shared Target | Static Archive | Dynamic Library | Modules Included | Dependencies |
 |:---|:---|:---|:---|:---|:---|
-| `csilk::core` | `csilk::core_shared` | `libcsilk-core.a` | `libcsilk-core.so` | Memory Arena, Bounded Buffer, Context/Defer, Trie Router, Logger, KV Store, Cache, Crypto (bcrypt, base64, sha1, uuid), I/O (libuv / io_uring) | `yyjson`, `Threads`, `libcrypto`, `libuv`/`liburing`, `libm` |
-| `csilk::http` | `csilk::http_shared` | `libcsilk-http.a` | `libcsilk-http.so` | HTTP/1 parser & dispatcher, connection pool, App skeleton & route groups, middlewares, Swagger, WebSocket, reflection, permissions | `csilk::core`, `zlib`, `llhttp` |
-| `csilk::tls` | `csilk::tls_shared` | `libcsilk-tls.a` | `libcsilk-tls.so` | OpenSSL TLS 1.3 engine, cipher symmetric encryption drivers | `csilk::core`, `libssl`, `libcrypto` |
-| `csilk::http2` | `csilk::http2_shared` | `libcsilk-http2.a` | `libcsilk-http2.so` | HTTP/2 (nghttp2), HTTP/3 (QUIC) protocol adapters | `csilk::core`, `csilk::http`, `nghttp2` |
-| `csilk::db` | `csilk::db_shared` | `libcsilk-db.a` | `libcsilk-db.so` | Database abstraction, SQLite3, Vector DB (HNSW/SIMD/Qdrant/Milvus), optional DB drivers | `csilk::core`, `sqlite3`, optional DB drivers |
-| `csilk::ai` | `csilk::ai_shared` | `libcsilk-ai.a` | `libcsilk-ai.so` | AI LLM client drivers (OpenAI, Ollama, DeepSeek) | `csilk::core`, `libcurl` |
-| `csilk::mq` | `csilk::mq_shared` | `libcsilk-mq.a` | `libcsilk-mq.so` | Message queue core, PubSub, WAL storage, Raft consensus engine | `csilk::core` |
-| `csilk::workflow` | `csilk::workflow_shared` | `libcsilk-workflow.a` | `libcsilk-workflow.so` | Workflow DAG scheduler, state machine, breakpoint resume, DSL loader, MCP protocol | `csilk::core`, `csilk::ai`, `csilk::mq`, `libyaml` |
-| `csilk::csilk` | `csilk::csilk_shared` | `libcsilk.a` | `libcsilk.so` | Full composite monolithic umbrella library | All sub-modules |
+| `csilk::base` | `csilk::base_shared` | `libcsilk-base.a` | `libcsilk-base.so` | Memory Arena, Bounded Buffer, HeaderMap, KV Store, URL/SSRF, Logger, JSON (`yyjson`), Crypto (bcrypt, base64, sha1, uuid) | `yyjson`, `libcrypto`, `libuv`, `Threads`, `libm` |
+| `csilk::runtime` | `csilk::runtime_shared` | `libcsilk-runtime.a` | `libcsilk-runtime.so` | YAML Config, Hot Reload, Trie + SIMD Router, RCU & Connection State, Plugin Loader | `csilk::base`, `libyaml`, `libssl`, `libuv` |
+| `csilk::http` | `csilk::http_shared` | `libcsilk-http.a` | `libcsilk-http.so` | Server/Worker Lifecycle, H3 SPI, Context/Defer/Response, HTTP/1.1 (`llhttp`), HTTP/2 (`nghttp2`), TLS/SNI, WebSocket, Outbound Client | `csilk::runtime`, `llhttp`, `nghttp2`, `libssl`, `zlib` |
+| `csilk::app` | `csilk::app_shared` | `libcsilk-app.a` | `libcsilk-app.so` | High-level `csilk_app_t` builder, Route Groups, Core Middleware (recovery, logger, request-id, CORS, gzip, static, multipart, sse, validate) | `csilk::http`, `csilk::runtime`, `csilk::base` |
+| `csilk::db` | `csilk::db_shared` | `libcsilk-db.a` | `libcsilk-db.so` | *(Optional `-DCSILK_ENABLE_DB`)* Database abstraction, SQLite3 & PostgreSQL (+ optional CORM), prepared statements, migrations | Web Core, `sqlite3`, optional `libpq`/CORM |
+| `csilk::mq` | `csilk::mq_shared` | `libcsilk-mq.a` | `libcsilk-mq.so` | *(Optional `-DCSILK_ENABLE_MQ`)* Message queue core, PubSub, group-commit WAL | Web Core, `libuv` |
+| `csilk::observability` | `csilk::observability_shared` | `libcsilk-observability.a` | `libcsilk-observability.so` | *(Optional `-DCSILK_ENABLE_OBSERVABILITY`)* Metrics middleware, OTLP tracing/exporter, CPU flamegraph, Admin/APM Dashboard | Web Core, `Threads` |
+| `csilk::middleware` | `csilk::middleware_shared` | `libcsilk-middleware.a` | `libcsilk-middleware.so` | *(Optional `-DCSILK_ENABLE_MIDDLEWARE`)* Sessions & stores, JWT/JWKS, rate limiting, WAF, CSRF, token auth, circuit breaker | Web Core, `Threads` |
+| `csilk::openapi` | `csilk::openapi_shared` | `libcsilk-openapi.a` | `libcsilk-openapi.so` | *(Optional `-DCSILK_ENABLE_OPENAPI`)* Reflection engine, OpenAPI 3.0 generator & Swagger UI | Web Core, `Threads` |
+| `csilk::csilk` | `csilk::shared` | `libcsilk.a` | `libcsilk.so` | Umbrella library aggregating Web Core plus all enabled T2 optional modules | Web Core + enabled T2 modules |
 
 #### Modular Linkage in Application CMakeLists.txt
 

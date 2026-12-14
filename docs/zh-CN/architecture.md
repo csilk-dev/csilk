@@ -2,11 +2,11 @@
 
 > **版本**: 2.0.3 | **最后更新**: 2026-12-10
 
-csilk 是一个轻量级（~150KB 静态二进制，< 2MB RSS 每 10K 保持连接）HTTP Web 框架，用 C 编写，在商品硬件上可实现 **P99 延迟 ≤ 5ms 且在 10K QPS 下**。它采用**分层事件驱动架构**结合**洋葱中间件模型**，灵感来自 Go 的 Gin 框架，由 libuv（默认）或 io_uring（可选，仅 Linux）、llhttp、nghttp2 和 cJSON 支持。框架支持零拷贝 HTTP 解析、SIMD 加速的基数树路由，以及用于多核可伸缩性的无锁每个工作线程连接池。
+csilk 是一个轻量级（~150KB 静态二进制，< 2MB RSS 每 10K 保持连接）HTTP Web 框架，用 C 编写，在商品硬件上可实现 **P99 延迟 ≤ 5ms 且在 10K QPS 下**。它采用**分层事件驱动架构**结合**洋葱中间件模型**，灵感来自 Go 的 Gin 框架，由 libuv（Linux 支持运行时 `UV_USE_IO_URING=1`）、llhttp、nghttp2 和 yyjson 支持。框架支持零拷贝 HTTP 解析、SIMD 加速的基数树路由，以及用于多核可伸缩性的无锁每个工作线程连接池。
 
-**稳定性与生态保障 (v1.0 LTS)**:
-* **ABI 稳定性**: 100% 不透明句柄 API 边界（如 `csilk_ctx_t*`、`csilk_app_t*`），通过 `cmake/libcsilk.map` 严格白名单化，`SOVERSION` 锁定为 `1`，以保证整个 1.x 周期内绝对的二进制向后兼容性。
-* **WASM 插件沙箱引擎**: 原生 WebAssembly 插件运行时，支持二进制 LEB128 段结构校验与指令预算 (Fuel) 熔断器拦截。
+**稳定性与生态保障 (v2.0.3 / SOVERSION 5)**:
+* **ABI 稳定性**: 100% 不透明句柄 API 边界（如 `csilk_ctx_t*`、`csilk_app_t*`），通过 `cmake/libcsilk.map` 严格白名单化，`SOVERSION` 锁定为 `5`，并在 `cmake/abi_t2/` 下实施 T2 模块双向符号冻结校验。
+* **WASM 插件沙箱引擎**: 独立包 `contrib/wasm` 提供原生 WebAssembly 插件运行时，支持二进制 LEB128 段结构校验与指令预算 (Fuel) 熔断器拦截。
 * **全球多语言包管理生态**: 已提供 `vcpkg` 官方端口、`Conan 2.0+` 配方、Homebrew 公式（`Formula/csilk.rb`），以及基于 OIDC 的 PyPI 自动发布管线。
 
 ---
@@ -37,97 +37,95 @@ csilk 是一个轻量级（~150KB 静态二进制，< 2MB RSS 每 10K 保持连�
   'flowchart': {'htmlLabels': true, 'curve': 'basis'}
 }}%%
 graph TB
-    subgraph layer1["fa:fa-code 层 1: 应用"]
+    subgraph layer1["fa:fa-code 层 1: 应用层 (csilk_app)"]
         H["fa:fa-users 用户处理程序 & 业务逻辑"]
-        APP["fa:fa-cube csilk_app_t（便捷包装器）"]
+        APP["fa:fa-cube csilk_app_t 与路由组"]
+        CORE_MW["fa:fa-plug 核心内置中间件<br/>Recovery | Logger | CORS | Gzip | Static | Multipart | SSE | RequestID | Validate"]
     end
 
-    subgraph layer2["fa:fa-layer-group 层 2: 中间件"]
-        MW["fa:fa-plug Recovery | Logger | CORS | Auth | JWT | WAF<br/>RateLimit | CSRF | Static | Gzip | SSE | Multipart<br/>Metrics | RequestID | Validate | Session"]
+    subgraph layer2["fa:fa-layer-group 层 2: T2 可选领域模块 (CSILK_BUILD_STABLE=ON)"]
+        MW_T2["fa:fa-shield csilk_middleware<br/>JWT/JWKS | Session | 限流 | CSRF | WAF | 熔断器"]
+        DB_T2["fa:fa-database csilk_db<br/>SQLite / PostgreSQL (+ 可选 CORM) 与迁移引擎"]
+        MQ_T2["fa:fa-envelope csilk_mq<br/>事件总线 | PubSub | 组提交 WAL"]
+        OBS_T2["fa:fa-chart-line csilk_observability<br/>Prometheus /metrics | OTLP 追踪 | 火焰图 | Admin & APM /admin/apm"]
+        OAPI_T2["fa:fa-book csilk_openapi<br/>OpenAPI 3.0 | Swagger UI | 结构体反射引擎"]
     end
 
-    subgraph layer3["fa:fa-cogs 层 3: 核心引擎"]
-        subgraph req_proc["fa:fa-bolt 请求处理"]
+    subgraph layer3["fa:fa-cogs 层 3: T1 Web Core 核心引擎 (base -> runtime -> http)"]
+        subgraph req_proc["fa:fa-bolt 请求与内存"]
             CTX["fa:fa-exchange-alt 上下文 (csilk_ctx_t)"]
             ARENA["fa:fa-memory Arena 分配器"]
-            HOOKS["fa:fa-anchor Hook 系统"]
+            HOOKS["fa:fa-anchor Hook 系统与 Defer"]
         end
-        subgraph ai_data["fa:fa-brain AI & 数据"]
-            AI["fa:fa-robot AI 统一引擎"]
-            DB["fa:fa-database 数据库抽象（SQLite/MySQL/PG/MongoDB）"]
-            REFL["fa:fa-magic 反射引擎"]
+        subgraph routing["fa:fa-random 路由与运行时"]
+            RTR["fa:fa-sitemap Trie + SIMD 路由与 RCU 热重载"]
+            CFG["fa:fa-cog YAML 配置与插件/SPI 加载器"]
         end
-        subgraph routing["fa:fa-random 路由"]
-            RTR["fa:fa-sitemap 路由器（基数树）"]
-            GRP["fa:fa-folder-open 分组（分层）"]
-        end
-        subgraph network["fa:fa-network-wired 网络 & 协议"]
-            SRV["fa:fa-server 服务器（libuv TCP / io_uring）"]
-            HTTP["fa:fa-code llhttp 解析器"]
-            TLS["fa:fa-lock OpenSSL（TLS/SSL）"]
+        subgraph network["fa:fa-network-wired 网络与协议"]
+            SRV["fa:fa-server 服务器 (libuv TCP + SO_REUSEPORT)"]
+            HTTP["fa:fa-code HTTP/1.1 (llhttp) & HTTP/2 (nghttp2)"]
+            TLS["fa:fa-lock OpenSSL (TLS 1.3 / SNI)"]
             WS["fa:fa-plug WebSocket 引擎"]
         end
     end
 
-    subgraph layer4["fa:fa-hdd 层 4: 基础设施"]
-        UV["fa:fa-sync-alt libuv / io_uring<br/>（事件循环 + 线程池）"]
-        CJ["fa:fa-file-code cJSON"]
+    subgraph layer4["fa:fa-hdd 层 4: 核心基础设施依赖"]
+        UV["fa:fa-sync-alt libuv<br/>(Linux 支持 UV_USE_IO_URING=1)"]
+        YY["fa:fa-file-code yyjson"]
         YAML["fa:fa-file-alt libyaml"]
         ZLIB["fa:fa-compress zlib"]
         SSL["fa:fa-key OpenSSL"]
-        CURL["fa:fa-download libcurl"]
-        MQ["fa:fa-envelope csilk_mq_t<br/>（消息队列）"]
     end
 
-    subgraph observability["fa:fa-chart-line 可观测性"]
-        METRICS["fa:fa-chart-bar Prometheus /metrics"]
-        ADMIN["fa:fa-tachometer-alt Admin 仪表板 /admin"]
-        ADMIN_STATS["fa:fa-chart-pie Admin 统计 /admin/stats"]
-        ADMIN_WS["fa:fa-comment-alt Admin WS /admin/ws"]
+    subgraph ext_eco["fa:fa-puzzle-piece 独立扩展包 contrib/ 与伴生仓库"]
+        CONTRIB["fa:fa-plug contrib/: HTTP/3 (ngtcp2) | gRPC | Permission | WASM | db-drivers"]
+        AI_REPO["fa:fa-robot csilk-dev/csilk-ai (AI / Vector / Raft / Workflow / MCP)"]
     end
 
-    H --> CTX
+    H --> APP
+    APP --> CORE_MW
+    CORE_MW --> CTX
     APP --> SRV
-    MW --> CTX
+    MW_T2 --> CTX
+    OAPI_T2 --> APP
+    OBS_T2 --> SRV
     SRV --> RTR
     SRV --> CTX
     SRV --> HTTP
     SRV --> TLS
     SRV --> WS
-    AI --> CURL
-    AI --> CJ
-    GRP --> RTR
+    SRV --> CFG
     CTX --> ARENA
+    CTX --> HOOKS
     SRV --> UV
     HTTP --> UV
     TLS --> SSL
     WS --> UV
-    SRV --> CJ
-    SRV --> YAML
-    SRV --> ZLIB
-    SRV --> MQ
-    ADMIN --> METRICS
-    ADMIN --> SRV
-    ADMIN --> MQ
+    CTX --> YY
+    CFG --> YAML
+    CORE_MW --> ZLIB
+    CONTRIB -.->|SPI| SRV
+    AI_REPO -.->|SPI| SRV
 ```
 
 ---
 
 ### 1.1 模块化子库拆分架构
 
-csilk 采用高内聚低耦合的模块化设计，提供静态库（`.a`）与动态共享库（`.so`）双重构建产物，允许业务应用按需精准依赖：
+csilk 采用高内聚低耦合的模块化设计，包含 4 个始终构建的 T1 Web Core 分层库与 5 个主仓 T2 可选领域模块（以及 `csilk::csilk` 伞库），提供静态库（`.a`）与动态共享库（`.so`）双重构建产物：
 
 | 模块 Target | 动态库 Target | 静态库归档 | 动态共享库 | 内含功能模块 | 依赖组件 |
 |:---|:---|:---|:---|:---|:---|
-| `csilk::core` | `csilk::core_shared` | `libcsilk-core.a` | `libcsilk-core.so` | 内存 Arena、有界缓冲区、上下文/Defer、字典树路由、日志、KV 存储、缓存、加密原语 (bcrypt/base64/sha1/uuid)、I/O (libuv / io_uring) | `yyjson`, `Threads`, `libcrypto`, `libuv`/`liburing`, `libm` |
-| `csilk::http` | `csilk::http_shared` | `libcsilk-http.a` | `libcsilk-http.so` | HTTP/1 解析器与分发、连接池管理、App 骨架与路由组、核心中间件、Swagger、WebSocket、反射、权限 | `csilk::core`, `zlib`, `llhttp` |
-| `csilk::tls` | `csilk::tls_shared` | `libcsilk-tls.a` | `libcsilk-tls.so` | OpenSSL TLS 1.3 加密引擎与对称加密驱动 | `csilk::core`, `libssl`, `libcrypto` |
-| `csilk::http2` | `csilk::http2_shared` | `libcsilk-http2.a` | `libcsilk-http2.so` | HTTP/2 (nghttp2) 与 HTTP/3 (QUIC) 协议适配器 | `csilk::core`, `csilk::http`, `nghttp2` |
-| `csilk::db` | `csilk::db_shared` | `libcsilk-db.a` | `libcsilk-db.so` | 数据库连接抽象、SQLite3、嵌入式 HNSW SIMD 向量检索引擎 | `csilk::core`, `sqlite3`, 可选 DB 驱动 |
-| `csilk::ai` | `csilk::ai_shared` | `libcsilk-ai.a` | `libcsilk-ai.so` | AI 大模型客户端驱动（OpenAI、Ollama、DeepSeek） | `csilk::core`, `libcurl` |
-| `csilk::mq` | `csilk::mq_shared` | `libcsilk-mq.a` | `libcsilk-mq.so` | 异步消息队列核心、PubSub、WAL 持久化与 Raft 分布式共识引擎 | `csilk::core` |
-| `csilk::workflow` | `csilk::workflow_shared` | `libcsilk-workflow.a` | `libcsilk-workflow.so` | Workflow DAG 任务编排引擎、断点续传、DSL 与 MCP 协议栈 | `csilk::core`, `csilk::ai`, `csilk::mq`, `libyaml` |
-| `csilk::csilk` | `csilk::csilk_shared` | `libcsilk.a` | `libcsilk.so` | 全功能单体复合伞库 | 全部子模块 |
+| `csilk::base` | `csilk::base_shared` | `libcsilk-base.a` | `libcsilk-base.so` | 内存 Arena、有界缓冲区、HeaderMap、KV 存储、URL/SSRF、日志、JSON (`yyjson`)、Crypto（bcrypt/base64/sha1/uuid） | `yyjson`, `libcrypto`, `libuv`, `Threads`, `libm` |
+| `csilk::runtime` | `csilk::runtime_shared` | `libcsilk-runtime.a` | `libcsilk-runtime.so` | YAML 配置、热重载、Trie + SIMD 路由、RCU 与连接状态、插件加载器 | `csilk::base`, `libyaml`, `libssl`, `libuv` |
+| `csilk::http` | `csilk::http_shared` | `libcsilk-http.a` | `libcsilk-http.so` | Server/Worker 生命周期、H3 SPI、Context/Defer/Response、HTTP/1.1 (`llhttp`)、HTTP/2 (`nghttp2`)、TLS/SNI、WebSocket、出站 HTTP 客户端 | `csilk::runtime`, `llhttp`, `nghttp2`, `libssl`, `zlib` |
+| `csilk::app` | `csilk::app_shared` | `libcsilk-app.a` | `libcsilk-app.so` | 高层 `csilk_app_t` 构建器、路由组、核心内置中间件（recovery、logger、request-id、CORS、gzip、static、multipart、sse、validate） | `csilk::http`, `csilk::runtime`, `csilk::base` |
+| `csilk::db` | `csilk::db_shared` | `libcsilk-db.a` | `libcsilk-db.so` | *（可选 `-DCSILK_ENABLE_DB`）* 数据库抽象、SQLite3 与 PostgreSQL（+ 可选 CORM）、预编译语句与迁移引擎 | Web Core, `sqlite3`, 可选 `libpq`/CORM |
+| `csilk::mq` | `csilk::mq_shared` | `libcsilk-mq.a` | `libcsilk-mq.so` | *（可选 `-DCSILK_ENABLE_MQ`）* 异步消息队列核心、PubSub、组提交 WAL | Web Core, `libuv` |
+| `csilk::observability` | `csilk::observability_shared` | `libcsilk-observability.a` | `libcsilk-observability.so` | *（可选 `-DCSILK_ENABLE_OBSERVABILITY`）* 指标中间件、OTLP 追踪与导出、CPU 火焰图、Admin/APM 面板 | Web Core, `Threads` |
+| `csilk::middleware` | `csilk::middleware_shared` | `libcsilk-middleware.a` | `libcsilk-middleware.so` | *（可选 `-DCSILK_ENABLE_MIDDLEWARE`）* 会话与存储、JWT/JWKS、限流、WAF、CSRF、令牌认证、熔断器 | Web Core, `Threads` |
+| `csilk::openapi` | `csilk::openapi_shared` | `libcsilk-openapi.a` | `libcsilk-openapi.so` | *（可选 `-DCSILK_ENABLE_OPENAPI`）* 结构体反射引擎、OpenAPI 3.0 生成与 Swagger UI | Web Core, `Threads` |
+| `csilk::csilk` | `csilk::shared` | `libcsilk.a` | `libcsilk.so` | 聚合 Web Core 与全部已启用 T2 可选模块的伞库 | Web Core + 已启用 T2 模块 |
 
 #### 业务应用 CMake 链接配置
 
