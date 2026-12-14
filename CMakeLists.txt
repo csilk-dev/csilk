@@ -230,6 +230,11 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         target_link_options(fuzz_multipart PRIVATE -fsanitize=fuzzer)
         target_link_libraries(fuzz_multipart csilk)
 
+        add_executable(fuzz_http_client fuzz/fuzz_http_client.c)
+        target_compile_options(fuzz_http_client PRIVATE -fsanitize=fuzzer -std=c23)
+        target_link_options(fuzz_http_client PRIVATE -fsanitize=fuzzer)
+        target_link_libraries(fuzz_http_client csilk)
+
         if(CSILK_ENABLE_DB)
           add_executable(fuzz_sql_rewrite fuzz/fuzz_sql_rewrite.c)
           target_compile_options(fuzz_sql_rewrite PRIVATE -fsanitize=fuzzer -std=c23)
@@ -247,6 +252,11 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
           target_compile_options(fuzz_jwt PRIVATE -fsanitize=fuzzer -std=c23)
           target_link_options(fuzz_jwt PRIVATE -fsanitize=fuzzer)
           target_link_libraries(fuzz_jwt csilk)
+
+          add_executable(fuzz_jwks fuzz/fuzz_jwks.c)
+          target_compile_options(fuzz_jwks PRIVATE -fsanitize=fuzzer -std=c23)
+          target_link_options(fuzz_jwks PRIVATE -fsanitize=fuzzer)
+          target_link_libraries(fuzz_jwks csilk)
 
           add_executable(fuzz_session fuzz/fuzz_session.c)
           target_compile_options(fuzz_session PRIVATE -fsanitize=fuzzer -std=c23)

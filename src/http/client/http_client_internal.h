@@ -56,5 +56,10 @@ _csilk_hc_read_some(hc_conn_t* conn, char* buf, size_t cap, uint64_t deadline_ms
 CSILK_INTERNAL csilk_http_client_t* _csilk_hc_create(size_t       max_idle_conns,
                                                      unsigned int idle_timeout_ms);
 CSILK_INTERNAL void                 _csilk_hc_destroy(csilk_http_client_t* client);
+CSILK_INTERNAL int                  _csilk_hc_parse_response_buffer(const uint8_t*            data,
+                                                                    size_t                    len,
+                                                                    size_t                    chunk_step,
+                                                                    int                       is_head,
+                                                                    csilk_http_client_resp_t* resp_out);
 
 #endif /* CSILK_HTTP_CLIENT_INTERNAL_H */

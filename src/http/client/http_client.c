@@ -858,6 +858,76 @@ _hc_reverse_proxy(csilk_http_client_t* client,
     return 0;
 }
 
+CSILK_INTERNAL int
+_csilk_hc_parse_response_buffer(const uint8_t*            data,
+                                size_t                    len,
+                                size_t                    chunk_step,
+                                int                       is_head,
+                                csilk_http_client_resp_t* resp_out)
+{
+    if (!data || !resp_out) {
+        return -EINVAL;
+    }
+    memset(resp_out, 0, sizeof(*resp_out));
+    if (chunk_step == 0) {
+        chunk_step = len > 0 ? len : 1;
+    }
+
+    llhttp_settings_t settings;
+    llhttp_settings_init(&settings);
+    settings.on_header_field = _hc_on_header_field;
+    settings.on_header_value = _hc_on_header_value;
+    settings.on_headers_complete = _hc_on_headers_complete;
+    settings.on_body = _hc_on_body;
+    settings.on_message_complete = _hc_on_msg_complete;
+
+    hc_parse_ctx_t pc;
+    memset(&pc, 0, sizeof(pc));
+    pc.is_head = is_head ? 1 : 0;
+
+    llhttp_t parser;
+    llhttp_init(&parser, HTTP_RESPONSE, &settings);
+    parser.data = &pc;
+
+    size_t offset = 0;
+    while (offset < len && !pc.complete) {
+        size_t         step = (len - offset) < chunk_step ? (len - offset) : chunk_step;
+        llhttp_errno_t err = llhttp_execute(&parser, (const char*)(data + offset), step);
+        offset += step;
+        if (err == HPE_PAUSED) {
+            break;
+        }
+        if (err != HPE_OK) {
+            int rc = pc.overflow ? -EFBIG : -EPROTO;
+            _hc_parse_ctx_free(&pc);
+            return rc;
+        }
+    }
+
+    if (!pc.complete) {
+        llhttp_errno_t fin = llhttp_finish(&parser);
+        if (fin != HPE_OK && fin != HPE_PAUSED) {
+            _hc_parse_ctx_free(&pc);
+            return -EPROTO;
+        }
+    }
+
+    if (!pc.complete) {
+        _hc_parse_ctx_free(&pc);
+        return -EPROTO;
+    }
+
+    resp_out->status = pc.status;
+    resp_out->headers = pc.headers;
+    resp_out->header_count = pc.header_count;
+    resp_out->body = pc.body;
+    resp_out->body_len = pc.body_len;
+
+    free(pc.cur_key);
+    free(pc.cur_val);
+    return 0;
+}
+
 static void
 _hc_spi_register_once_cb(void)
 {
