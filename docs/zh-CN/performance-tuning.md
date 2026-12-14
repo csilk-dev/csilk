@@ -332,14 +332,14 @@ csilk 支持两种 io_uring 使用方式：
 
 2. **原生 io_uring 后端**（编译时切换，更高性能）：
    ```bash
-   cmake .. -DCSILK_USE_URING=ON -DCMAKE_BUILD_TYPE=Release
+   UV_USE_IO_URING=1 ./your_server  # 运行时启用 libuv io_uring 后端（Linux）
    make -j$(nproc)
    ```
-   用 `csilk_io_loop_t` 抽象直接操作 liburing 的 SQ/CQ 环，跳过 libuv 事件循环层。需要 Linux 5.1+。
+   通过环境变量 `UV_USE_IO_URING=1` 让 libuv 使用 io_uring，`csilk_io_*` 抽象保持不变。需要 Linux 5.1+ 且内核允许 io_uring。
 
-| 指标 | epoll | libuv io_uring 轮询 | 原生 io_uring 后端 | 说明 |
-|:-----|:-----:|:-------------------:|:------------------:|------|
-| 单核 QPS | 基准 | **+5~10%** | **+10~20%** | 减少系统调用次数 |
+| 指标 | epoll | libuv io_uring（UV_USE_IO_URING=1） | 说明 |
+|:-----|:-----:|:--------------------------------------:|------|
+| 单核 QPS | 基准 | **+5~10%**（Linux 5.1+） | 减少系统调用次数 |
 | 上下文切换 | 基准 | **-15%** | **-30%** | 异步系统调用 |
 | 兼容性 | 所有 Linux | Kernel 6.1+ | Kernel 5.1+ | 需确认部署环境 |
 

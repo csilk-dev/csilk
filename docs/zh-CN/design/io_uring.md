@@ -1,3 +1,19 @@
+# 已迁移：io_uring 改为 libuv 运行时支持
+
+> 自 v2.0.3 起，csilk 不再内置自研 io_uring 后端，而是通过 libuv 的运行时环境变量 **`UV_USE_IO_URING=1`**（仅 Linux）启用 io_uring，由 libuv 统一封装 epoll/kqueue/io_uring。
+
+> 下方保留原始文档内容仅供历史参考。
+
+---
+
+# 已迁移至 csilk-dev/csilk-ai
+
+> 该子系统自 v2.0.2 起已移出 csilk 主仓库，迁移至独立伴生仓库 **[csilk-dev/csilk-ai](https://github.com/csilk-dev/csilk-ai)**（AI / Vector / Workflow / MCP / Raft）。
+
+> 下方保留原始文档内容仅供历史参考。
+
+---
+
 # io_uring 集成可行性研究
 
 > **日期**: 2026-06-05 | **版本**: 0.5.2 | **状态**: **已实现（统一跨后端 csilk_io 抽象层）**

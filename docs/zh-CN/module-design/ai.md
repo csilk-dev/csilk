@@ -1,3 +1,11 @@
+# 已迁移至 csilk-dev/csilk-ai
+
+> 该子系统自 v2.0.2 起已移出 csilk 主仓库，迁移至独立伴生仓库 **[csilk-dev/csilk-ai](https://github.com/csilk-dev/csilk-ai)**（AI / Vector / Workflow / MCP / Raft）。
+
+> 下方保留原始文档内容仅供历史参考。
+
+---
+
 # AI 统一接口
 
 AI 模块为 Csilk 应用程序提供了**与提供商无关的抽象**，用于集成大型语言模型 (LLM) 和其他 AI 服务。所有 AI 驱动 **MUST** 实现 `csilk_ai_driver_t` vtable 接口。聊天完成 **MUST NOT** 阻塞事件循环 — 使用 `csilk_ai_chat_async()` 进行非阻塞调用。流式响应 **SHOULD** 通过 Server-Sent Events (SSE) 传递。在模型和索引之间嵌入维度不匹配 **MUST** 在运行时被拒绝。

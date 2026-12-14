@@ -126,7 +126,7 @@ void test_full_request_cycle(void) {
     csilk_server_set_config(server, &(csilk_server_config_t){.port = 9090});
     csilk_server_run(server, 9090);
 
-    // Act: 模拟客户端请求（使用 libcurl）
+    // Act: simulate a client request (raw socket / test helper)
     CURL* curl = curl_easy_init();
     curl_easy_setopt(curl, CURLOPT_URL, "http://localhost:9090/test");
     curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
@@ -303,7 +303,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
-        run: sudo apt-get install -y cmake clang clang-tidy ccache libyaml-dev libssl-dev zlib1g-dev libcurl4-openssl-dev
+        run: sudo apt-get install -y cmake clang clang-tidy ccache libyaml-dev libssl-dev zlib1g-dev
 
       - name: Configure
         run: cmake -B build -S . -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
@@ -320,10 +320,10 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
-        run: sudo apt-get install -y cmake gcc-13 libyaml-dev libssl-dev zlib1g-dev libcurl4-openssl-dev
+        run: sudo apt-get install -y cmake gcc-13 libyaml-dev libssl-dev zlib1g-dev
 
       - name: Configure with io_uring
-        run: cmake -B build_uring -S . -DCMAKE_BUILD_TYPE=Release -DCSILK_USE_URING=ON
+        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Release  # 运行测试时 UV_USE_IO_URING=1 覆盖 io_uring
 
       - name: Build
         run: cmake --build build_uring -j$(nproc)

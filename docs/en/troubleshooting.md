@@ -66,14 +66,14 @@ CMake Error: Could NOT find OpenSSL
 **解决**：
 ```bash
 # 完整依赖安装
-sudo apt-get install libyaml-dev libssl-dev zlib1g-dev libcurl4-openssl-dev libpq-dev libsqlite3-dev
+sudo apt-get install libyaml-dev libssl-dev zlib1g-dev libpq-dev libsqlite3-dev
 ```
 
 **版本要求**：
 | 依赖 | 最低版本 | 说明 |
 |:-----|:--------:|:-----|
 | OpenSSL | 1.1.1 | TLS 1.3 必需 |
-| libcurl | 7.80.0 | AI 驱动 HTTP 传输 |
+| libcurl | — | 已移除：AI 子系统迁移至 csilk-dev/csilk-ai |
 | libpq | 13.0 | PostgreSQL 驱动 |
 | sqlite3 | 3.20.0 | 嵌入式数据库驱动 |
 | zlib | 1.2.0 | Gzip 压缩 |
@@ -107,9 +107,9 @@ cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
 
 ### 1.4 io_uring 构建问题
 
-**问题**: 使用 `-DCSILK_USE_URING=ON` 时 build 失败
+**问题**: 运行时启用 `UV_USE_IO_URING=1` 后 io_uring 不生效
 
-**原因**: liburing 需要 Linux ≥ 5.1 内核，且需要内核支持 io_uring
+**原因**: io_uring 需要 Linux ≥ 5.1 内核且内核未禁用 io_uring；libuv 初始化时会回退到 epoll
 
 **方案**:
 ```bash
@@ -120,7 +120,7 @@ uname -r
 cat /proc/sys/kernel/io_uring_disabled  # 应为 0
 
 # 如不支持，退回到默认的 libuv 后端
-cmake .. -DCSILK_USE_URING=OFF
+unset UV_USE_IO_URING  # or keep the default epoll backend
 ```
 
 ## 2. 运行时错误

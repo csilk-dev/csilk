@@ -142,7 +142,7 @@ target_link_libraries(my_service PRIVATE csilk::http csilk::tls)
 
 ### 2.1 Reactor 事件驱动模型与原生 TLS & ALPN
 
-框架基于 `libuv`（默认）或 `io_uring`（可选，通过 `-DCSILK_USE_URING=ON` 仅 Linux）构建，确保所有网络 I/O 都是非阻塞的。抽象类型 `csilk_io_loop_t`（`include/csilk/core/sys_io.h`）包装了 `uv_loop_t*` 或 `struct io_uring*`，允许服务器核心在不改变源代码的情况下使用任一后端进行编译。
+框架基于 `libuv` 构建，确保所有网络 I/O 都是非阻塞的。在 Linux 上可通过运行时环境变量 `UV_USE_IO_URING=1` 启用 libuv 的 io_uring 后端。抽象类型 `csilk_io_loop_t`（`include/csilk/core/sys_io.h`）包装 `uv_loop_t*`，使服务器核心无需改动源码即可运行于 epoll/kqueue/io_uring 任一后端。
 
 * **协议分发器**：在 TLS ALPN 协商期间，分发器根据 ALPN（`h2` vs `http/1.1`）将解密后的流量路由到 `llhttp`（HTTP/1.1）或 `nghttp2`（HTTP/2）。分发器**必须**在处理任何应用数据之前协商 ALPN。
 * **HTTP/1.1 解析**：`llhttp` 驱动状态机解析器来处理 HTTP/1.1 请求。在解析回调期间，`csilk` 使用**零拷贝 HTTP 解析**通过字符串视图（`csilk_str_view_t`）直接引用原始网络接收缓冲区，完全消除 HTTP 头、URL 和正文的动态 `malloc`/`realloc`/`free` 堆分配。这实现了每个请求约 ~0 个分配的头处理（P99 ≤ 1µs 解析开销）。
@@ -972,9 +972,9 @@ graph TB
         mongodb["fa:fa-leaf mongodb.c"] --> db_c
     end
 
-    server_c --> libuv["fa:fa-sync-alt libuv / io_uring"]
+    server_c --> libuv["fa:fa-sync-alt libuv（Linux 支持 UV_USE_IO_URING=1）"]
     server_c --> llhttp["fa:fa-code llhttp"]
-    context_c --> cjson["fa:fa-file-code cJSON"]
+    context_c --> yyjson["fa:fa-file-code yyjson"]
 ```
 
 ---
@@ -1066,13 +1066,13 @@ csilk/
 │   │   │   ├── hooks.c            # 生命周期 hook 系统
 │   │   │   ├── hot_reload.c       # 文件监视热重载（inotify）
 │   │   │   └── logger.c           # 结构化日志记录
-│   │   ├── json/                  # cJSON 包装
+│   │   ├── json/                  # yyjson 包装
 │   │   ├── plugin/                # WASM 插件运行时
 │   │   ├── internal/              # 内部服务器头文件（不安装）
 │   │   │   ├── srv_impl.h         # 跨文件声明（服务器拆分）
 │   │   │   └── srv_internal.h     # 内部服务器类型
 │   │   ├── test_utils.c           # 测试 OOM 实用工具
-│   │   └── uring/                 # io_uring 后端（仅 Linux，可选）
+│   │   └── (io_uring 由 libuv 通过 UV_USE_IO_URING=1 提供，无独立目录)
 │   │       ├── uring_server.c
 │   │       ├── uring_connection.c
 │   │       ├── uring_thread_pool.c

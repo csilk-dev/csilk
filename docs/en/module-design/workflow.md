@@ -1,3 +1,11 @@
+# Migrated to csilk-dev/csilk-ai
+
+> This subsystem moved out of the main csilk repository in v2.0.2 and now lives in the standalone companion repository **[csilk-dev/csilk-ai](https://github.com/csilk-dev/csilk-ai)** (AI / Vector / Workflow / MCP / Raft).
+
+> The original document is retained below for historical reference only.
+
+---
+
 # Workflow & Agent Orchestration Engine (Moved to `csilk-dev/csilk-ai`)
 
 > [!NOTE]

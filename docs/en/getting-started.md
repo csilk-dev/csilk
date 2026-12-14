@@ -8,9 +8,9 @@
 - libyaml-dev (**MUST** for YAML configuration parsing)
 - zlib1g-dev (for gzip compression middleware — **SHOULD** be enabled for production)
 - libssl-dev (**MUST** be OpenSSL 1.1.1+ for HTTPS/TLS, JWT, cipher drivers)
-- libcurl-dev 7.80.0+ (**MUST** for AI driver HTTP transport)
+- AI/vector/workflow subsystems moved to the companion repo [csilk-dev/csilk-ai](https://github.com/csilk-dev/csilk-ai); the main repo no longer depends on libcurl
 - libuv (auto-fetched via CMake FetchContent for libuv backend)
-- liburing (auto-fetched via CMake FetchContent when `-DCSILK_USE_URING=ON`)
+- io_uring is enabled at runtime via libuv's `UV_USE_IO_URING=1` env var (Linux only); no separate liburing install needed
 - Optional: libmysqlclient-dev, libpq-dev, libmongoc-dev (for database drivers — enable via `-DCSILK_USE_*` CMake flags)
 
 ## Build & Dependency Flow
@@ -46,9 +46,9 @@ flowchart LR
 
     subgraph FetchContent["fa:fa-download CMake FetchContent"]
         UV["fa:fa-sync-alt libuv v1.48.0 (default)"]
-        URING["fa:fa-tachometer liburing v2.5 (optional, -DCSILK_USE_URING=ON)"]
+        URING["fa:fa-tachometer io_uring via libuv (Linux: UV_USE_IO_URING=1)"]
         LL["fa:fa-file-code llhttp v9.4.1"]
-        CJ["fa:fa-file-code cJSON v1.7.18"]
+        CJ["fa:fa-file-code yyjson"]
     end
 
     subgraph build["fa:fa-hammer Build"]
@@ -83,7 +83,7 @@ make -j$(nproc)
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `CSILK_USE_URING` | OFF | Use io_uring backend instead of libuv (Linux-only) |
+| `UV_USE_IO_URING` | unset | Enable libuv's io_uring backend at runtime (Linux-only, env var) |
 | `CMAKE_BUILD_TYPE` | - | `Debug`, `Release`, `RelWithDebInfo` |
 | `CSILK_BUILD_SHARED` | ON | Build dynamic libraries (`libcsilk-*.so`, `libcsilk.so`) |
 | `USE_ASAN` | OFF | Enable AddressSanitizer |

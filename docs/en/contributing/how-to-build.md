@@ -32,7 +32,6 @@ sudo apt-get install -y \
     libyaml-dev \
     zlib1g-dev \
     libssl-dev \
-    libcurl4-openssl-dev \
     libpq-dev \
     libsqlite3-dev \
     clang-tidy \
@@ -119,7 +118,7 @@ csilk 支持可选的 io_uring 后端，在 Linux 5.1+ 上提供更高的 I/O �
 
 ```bash
 # 使用 io_uring 后端构建
-cmake .. -DCMAKE_BUILD_TYPE=Release -DCSILK_USE_URING=ON
+cmake --build build -DCMAKE_BUILD_TYPE=Release  # run with UV_USE_IO_URING=1 to enable io_uring on Linux
 make -j$(nproc)
 ```
 
@@ -144,7 +143,7 @@ cmake .. -DCMAKE_BUILD_TYPE=Release -DCSILK_BUILD_SHARED=ON
 | 选项 | 默认值 | 说明 | 推荐生产环境 |
 |:-----|:------:|------|:------------:|
 | `CMAKE_BUILD_TYPE` | Release | Debug / Release / RelWithDebInfo | Release |
-| `CSILK_USE_URING` | OFF | 启用 io_uring 后端替代 libuv（仅 Linux）| 需要时 |
+| `UV_USE_IO_URING` | unset | Enable libuv io_uring backend at runtime (Linux-only) | when needed |
 | `CSILK_BUILD_SHARED` | OFF | 启用动态库 | Release 时启用 |
 | `USE_ASAN` | OFF | 启用 AddressSanitizer | 调试时 |
 | `USE_TSAN` | OFF | 启用 ThreadSanitizer（与 ASAN 互斥）| 调试时 |
@@ -306,7 +305,7 @@ make profile
 
 - [ ] CMake 3.11+ 已安装
 - [ ] GCC 13.0+ 或 Clang 19.0+
-- [ ] 系统依赖（libyaml-dev, libssl-dev, zlib1g-dev, libcurl4-openssl-dev）
+- [ ] 系统依赖（libyaml-dev, libssl-dev, zlib1g-dev）
 - [ ] 已配置 `CMAKE_BUILD_TYPE=Release`
 - [ ] 已运行 `cmake ..`
 - [ ] 已运行 `make -j$(nproc)`

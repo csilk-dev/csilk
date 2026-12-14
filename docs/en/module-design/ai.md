@@ -1,3 +1,11 @@
+# Migrated to csilk-dev/csilk-ai
+
+> This subsystem moved out of the main csilk repository in v2.0.2 and now lives in the standalone companion repository **[csilk-dev/csilk-ai](https://github.com/csilk-dev/csilk-ai)** (AI / Vector / Workflow / MCP / Raft).
+
+> The original document is retained below for historical reference only.
+
+---
+
 # AI Unified Interface
 
 The AI module provides a provider-agnostic abstraction for integrating Large Language Models (LLMs) and other AI services into Csilk applications. All AI drivers **MUST** implement the `csilk_ai_driver_t` vtable interface. Chat completion **MUST NOT** block the event loop — use `csilk_ai_chat_async()` for non-blocking invocation. Streaming responses **SHOULD** be delivered via Server-Sent Events (SSE). Embedding dimension mismatch between model and index **MUST** be rejected at runtime.

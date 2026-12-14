@@ -1,3 +1,11 @@
+# 已迁移至 csilk-dev/csilk-ai
+
+> 该子系统自 v2.0.2 起已移出 csilk 主仓库，迁移至独立伴生仓库 **[csilk-dev/csilk-ai](https://github.com/csilk-dev/csilk-ai)**（AI / Vector / Workflow / MCP / Raft）。
+
+> 下方保留原始文档内容仅供历史参考。
+
+---
+
 # AI Workflow 引擎使用指南
 
 > **Version**: 2.0.3 | **Last updated**: 2026-12-10

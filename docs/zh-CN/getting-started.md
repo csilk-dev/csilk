@@ -8,9 +8,9 @@
 - libyaml-dev（**必须**用于 YAML 配置解析）
 - zlib1g-dev（用于 gzip 压缩中间件 — **应该**在生产环境中启用）
 - libssl-dev（**必须**是 OpenSSL 1.1.1+ 用于 HTTPS/TLS、JWT、密码驱动）
-- libcurl-dev 7.80.0+（**必须**用于 AI 驱动 HTTP 传输）
+- AI/向量/工作流等子系统已迁移至伴生仓库 [csilk-dev/csilk-ai](https://github.com/csilk-dev/csilk-ai)，主仓库不再依赖 libcurl
 - libuv（通过 CMake FetchContent 自动获取，用于 libuv 后端）
-- liburing（当 `-DCSILK_USE_URING=ON` 时通过 CMake FetchContent 自动获取）
+- io_uring 通过 libuv 运行时环境变量 `UV_USE_IO_URING=1` 启用（仅 Linux），无需单独安装 liburing
 - 可选：libmysqlclient-dev、libpq-dev、libmongoc-dev（用于数据库驱动 — 通过 `-DCSILK_USE_*` CMake 标志启用）
 
 ## 构建与依赖流程
@@ -46,9 +46,9 @@ flowchart LR
 
     subgraph FetchContent["fa:fa-download CMake FetchContent"]
         UV["fa:fa-sync-alt libuv v1.48.0 (default)"]
-        URING["fa:fa-tachometer liburing v2.5 (optional, -DCSILK_USE_URING=ON)"]
+        URING["fa:fa-tachometer io_uring via libuv (Linux: UV_USE_IO_URING=1)"]
         LL["fa:fa-file-code llhttp v9.4.1"]
-        CJ["fa:fa-file-code cJSON v1.7.18"]
+        CJ["fa:fa-file-code yyjson"]
     end
 
     subgraph build["fa:fa-hammer Build"]
@@ -83,7 +83,7 @@ make -j$(nproc)
 
 | 选项 | 默认值 | 说明 |
 |--------|---------|-------------|
-| `CSILK_USE_URING` | OFF | 使用 io_uring 后端替代 libuv（仅 Linux） |
+| `UV_USE_IO_URING` | 未设置 | 运行时启用 libuv 的 io_uring 后端（仅 Linux，环境变量） |
 | `CMAKE_BUILD_TYPE` | - | `Debug`、`Release`、`RelWithDebInfo` |
 | `CSILK_BUILD_SHARED` | ON | 构建动态共享库（`libcsilk-*.so`、`libcsilk.so`） |
 | `USE_ASAN` | OFF | 启用 AddressSanitizer |

@@ -141,7 +141,7 @@ target_link_libraries(my_service PRIVATE csilk::http csilk::tls)
 ## 2. Core Design Principles
 
 ### 2.1 Reactor Event-Driven Model with Native TLS & ALPN
-The framework is built on `libuv` (default) or `io_uring` (optional, Linux-only via `-DCSILK_USE_URING=ON`), ensuring all network I/O is non-blocking. An abstract `csilk_io_loop_t` type (`include/csilk/core/sys_io.h`) wraps either `uv_loop_t*` or `struct io_uring*`, allowing the server core to be compiled against either backend without source changes.
+The framework is built on `libuv`, ensuring all network I/O is non-blocking. On Linux, libuv's io_uring backend can be enabled at runtime with the `UV_USE_IO_URING=1` environment variable. The abstract `csilk_io_loop_t` type (`include/csilk/core/sys_io.h`) wraps `uv_loop_t*`, so the server core works unchanged across epoll/kqueue/io_uring.
 
 * **Protocol Dispatcher**: During TLS ALPN negotiation, a dispatcher routes decrypted traffic to either `llhttp` (HTTP/1.1) or `nghttp2` (HTTP/2) based on ALPN (`h2` vs `http/1.1`). The dispatcher **MUST** negotiate ALPN before any application data is processed.
 * **HTTP/1.1 parsing**: `llhttp` drives a state-machine parser to process HTTP/1.1 requests. During parsing callbacks, `csilk` uses **Zero-copy HTTP parsing** using string views (`csilk_str_view_t`) that directly reference raw network receive buffers, completely eliminating dynamic `malloc`/`realloc`/`free` heap allocations for HTTP headers, URLs, and bodies. This achieves ~0 allocs per request for header processing (P99 ≤ 1µs parsing overhead).
@@ -1001,9 +1001,9 @@ graph TB
         mongodb["fa:fa-leaf mongodb.c"] --> db_c
     end
 
-    server_c --> libuv["fa:fa-sync-alt libuv / io_uring"]
+    server_c --> libuv["fa:fa-sync-alt libuv (UV_USE_IO_URING=1 on Linux)"]
     server_c --> llhttp["fa:fa-code llhttp"]
-    context_c --> cjson["fa:fa-file-code cJSON"]
+    context_c --> yyjson["fa:fa-file-code yyjson"]
 ```
 
 ---
@@ -1095,7 +1095,7 @@ csilk/
 │   │   │   ├── hooks.c            # Lifecycle hook system
 │   │   │   ├── hot_reload.c       # File-watch hot-reload (inotify)
 │   │   │   └── logger.c           # Structured logging
-│   │   ├── json/                  # cJSON wrapper
+│   │   ├── json/                  # yyjson wrapper
 │   │   ├── plugin/                # WASM plugin runtime
 │   │   ├── internal/              # Internal server headers (not installed)
 │   │   │   ├── srv_impl.h         # Cross-file declarations for server split
