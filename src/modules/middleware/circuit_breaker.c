@@ -183,6 +183,15 @@ csilk_circuit_breaker_get_state(const csilk_circuit_breaker_t* cb)
     return atomic_load_explicit(&((csilk_circuit_breaker_t*)cb)->state, memory_order_acquire);
 }
 
+/* Weak aliases consumed by csilk_http's reverse_proxy_ext() breaker bridge
+ * (avoids an upward link dependency from Web Core to csilk_middleware). */
+void _csilk_cb_record_success(void* cb)
+    __attribute__((weak, alias("csilk_circuit_breaker_record_success")));
+void _csilk_cb_record_failure(void* cb)
+    __attribute__((weak, alias("csilk_circuit_breaker_record_failure")));
+int _csilk_cb_get_state(const void* cb)
+    __attribute__((weak, alias("csilk_circuit_breaker_get_state")));
+
 /**
  * @brief Free resources associated with a Circuit Breaker instance.
  *

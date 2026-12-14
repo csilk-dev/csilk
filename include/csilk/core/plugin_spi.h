@@ -230,6 +230,14 @@ typedef struct {
                          const char*          upstream_base_url,
                          unsigned int         timeout_ms,
                          int                  allow_private_ips);
+    int (*reverse_proxy_ext)(csilk_http_client_t* client,
+                             csilk_ctx_t*         c,
+                             const char*          upstream_base_url,
+                             unsigned int         timeout_ms,
+                             int                  allow_private_ips,
+                             int                  max_attempts,
+                             int                  retry_on_5xx,
+                             void*                breaker);
 } csilk_http_client_ops_t;
 #endif
 

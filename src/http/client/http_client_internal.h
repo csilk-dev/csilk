@@ -29,12 +29,26 @@ typedef struct {
     uint64_t       last_used_ms;
 } hc_conn_t;
 
+#define CSILK_HC_MAX_UPSTREAMS 16
+#define CSILK_HC_HEALTH_DOWN_MS 10000u
+
+/** @brief Per-upstream passive health-check state for reverse_proxy_ext(). */
+typedef struct {
+    char     host[256];
+    int      port;
+    uint64_t last_failure_ms;
+    uint32_t consecutive_failures;
+    int      marked_down;
+} hc_upstream_health_t;
+
 struct csilk_http_client_s {
-    csilk_mutex_t mutex;
-    size_t        max_idle;
-    unsigned int  idle_timeout_ms;
-    size_t        count;
-    hc_conn_t*    slots;
+    csilk_mutex_t        mutex;
+    size_t               max_idle;
+    unsigned int         idle_timeout_ms;
+    size_t               count;
+    hc_conn_t*           slots;
+    hc_upstream_health_t health[CSILK_HC_MAX_UPSTREAMS];
+    size_t               health_count;
 };
 
 CSILK_INTERNAL uint64_t _csilk_hc_now_ms(void);

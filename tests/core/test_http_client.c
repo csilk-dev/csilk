@@ -279,7 +279,8 @@ mock_upstream_thread(void* arg)
             }
         }
         if (total > 0) {
-            int         has_req_line = strstr(req, "POST /proxy/echo?foo=bar HTTP/1.1") != nullptr;
+            int has_req_line = strstr(req, "POST /proxy/") != nullptr &&
+                               strstr(req, "?foo=bar HTTP/1.1") != nullptr;
             int         has_xff = strstr(req, "X-Forwarded-For: 127.0.0.1") != nullptr;
             int         has_custom = strstr(req, "X-Custom: abc") != nullptr;
             int         has_hop_ka = strstr(req, "\r\nKeep-Alive:") != nullptr;
@@ -322,6 +323,22 @@ proxy_dead_handler(csilk_ctx_t* c)
 {
     /* Windows loopback TCP connect() to an unbound port retries SYN (~2s) before WSAECONNREFUSED. */
     (void)g_hc_ops->reverse_proxy(g_proxy_client, c, g_dead_url, 5000, 1);
+}
+
+static int g_ext_calls = 0;
+
+static void
+proxy_ext_handler(csilk_ctx_t* c)
+{
+    g_ext_calls++;
+    (void)g_hc_ops->reverse_proxy_ext(g_proxy_client, c, g_upstream_url, 2000, 1, 3, 1, nullptr);
+}
+
+static void
+proxy_ext_dead_handler(csilk_ctx_t* c)
+{
+    g_ext_calls++;
+    (void)g_hc_ops->reverse_proxy_ext(g_proxy_client, c, g_dead_url, 1500, 1, 3, 1, nullptr);
 }
 
 static server_thread_arg_t* g_ready_px = nullptr;
@@ -375,8 +392,14 @@ test_live_reverse_proxy(const csilk_http_client_ops_t* ops)
     csilk_router_t* px_r = csilk_router_new();
     csilk_handler_t px_h[] = {proxy_handler};
     csilk_handler_t px_dead_h[] = {proxy_dead_handler};
+    csilk_handler_t px_ext_h[] = {proxy_ext_handler};
+    csilk_handler_t px_ext_dead_h[] = {proxy_ext_dead_handler};
     csilk_router_add(px_r, "POST", "/proxy/echo", px_h, 1);
+    csilk_router_add(px_r, "POST", "/proxy/echo/*", px_h, 1);
     csilk_router_add(px_r, "GET", "/dead", px_dead_h, 1);
+    csilk_router_add(px_r, "POST", "/proxy/ext", px_ext_h, 1);
+    csilk_router_add(px_r, "POST", "/proxy/ext/*", px_ext_h, 1);
+    csilk_router_add(px_r, "GET", "/dead-ext", px_ext_dead_h, 1);
     csilk_server_t*       px_s = csilk_server_new(px_r);
     csilk_server_config_t cfg = {0};
     assert(csilk_server_get_config(px_s, &cfg) == 0);
@@ -437,6 +460,38 @@ test_live_reverse_proxy(const csilk_http_client_ops_t* ops)
     assert(resp.status == 502);
     ops->response_free(&resp);
 
+    /* reverse_proxy_ext(): healthy upstream succeeds through retry wrapper */
+    snprintf(target, sizeof(target), "http://127.0.0.1:%d/proxy/ext?foo=bar", px_port);
+    csilk_http_client_req_t ext_req = {
+        .method = "POST",
+        .url = target,
+        .headers = req_hdrs,
+        .header_count = 2,
+        .body = body,
+        .body_len = strlen(body),
+        .timeout_ms = 2000,
+        .allow_private_ips = 1,
+    };
+    memset(&resp, 0, sizeof(resp));
+    assert(ops->request(cli, &ext_req, &resp) == 0);
+    assert(resp.status == 201);
+    assert(strstr(resp.body, "line=1;xff=1;custom=1;hop=0;") != nullptr);
+    assert(strstr(resp.body, "body={\"msg\":\"hi\"}") != nullptr);
+    ops->response_free(&resp);
+
+    /* reverse_proxy_ext(): dead upstream fails after retries -> 502 */
+    snprintf(target, sizeof(target), "http://127.0.0.1:%d/dead-ext", px_port);
+    csilk_http_client_req_t ext_dead_req = {
+        .method = "GET",
+        .url = target,
+        .timeout_ms = 8000,
+        .allow_private_ips = 1,
+    };
+    memset(&resp, 0, sizeof(resp));
+    assert(ops->request(cli, &ext_dead_req, &resp) == 0);
+    assert(resp.status == 502);
+    ops->response_free(&resp);
+
     ops->destroy(cli);
     csilk_server_stop(px_s);
     csilk_thread_join(&t_px);
@@ -462,6 +517,7 @@ main(void)
     assert(g_hc_ops->request != nullptr);
     assert(g_hc_ops->response_free != nullptr);
     assert(g_hc_ops->reverse_proxy != nullptr);
+    assert(g_hc_ops->reverse_proxy_ext != nullptr);
 
     test_ssrf_and_crlf_guards(g_hc_ops);
     test_keepalive_reuse_and_chunked(g_hc_ops);

@@ -89,6 +89,17 @@ static int  _hc_reverse_proxy(csilk_http_client_t* client,
                               const char*          upstream_base_url,
                               unsigned int         timeout_ms,
                               int                  allow_private_ips);
+static int  _hc_reverse_proxy_ext(csilk_http_client_t* client,
+                                  csilk_ctx_t*         c,
+                                  const char*          upstream_base_url,
+                                  unsigned int         timeout_ms,
+                                  int                  allow_private_ips,
+                                  int                  max_attempts,
+                                  int                  retry_on_5xx,
+                                  void*                breaker);
+static int
+_hc_upstream_health_mark(csilk_http_client_t* client, const char* host, int port, int failed);
+static int  _hc_upstream_healthy(csilk_http_client_t* client, const char* host, int port);
 static void _hc_spi_register_once_cb(void);
 static void _hc_ensure_spi_registered(void);
 
@@ -98,6 +109,7 @@ static const csilk_http_client_ops_t g_http_client_ops = {
     .request = _hc_request,
     .response_free = _hc_response_free,
     .reverse_proxy = _hc_reverse_proxy,
+    .reverse_proxy_ext = _hc_reverse_proxy_ext,
 };
 
 static int
@@ -856,6 +868,163 @@ _hc_reverse_proxy(csilk_http_client_t* client,
 
     _hc_response_free(&resp);
     return 0;
+}
+
+static int
+_hc_upstream_health_mark(csilk_http_client_t* client, const char* host, int port, int failed)
+{
+    if (!client || !host) {
+        return -EINVAL;
+    }
+    uint64_t now = _csilk_hc_now_ms();
+    csilk_mutex_lock(&client->mutex);
+    for (size_t i = 0; i < client->health_count; i++) {
+        if (client->health[i].port == port &&
+            strncmp(client->health[i].host, host, sizeof(client->health[i].host)) == 0) {
+            if (failed) {
+                client->health[i].consecutive_failures++;
+                client->health[i].last_failure_ms = now;
+                client->health[i].marked_down = client->health[i].consecutive_failures >= 3;
+            } else {
+                client->health[i].consecutive_failures = 0;
+                client->health[i].marked_down = 0;
+            }
+            csilk_mutex_unlock(&client->mutex);
+            return 0;
+        }
+    }
+    if (client->health_count >= CSILK_HC_MAX_UPSTREAMS) {
+        csilk_mutex_unlock(&client->mutex);
+        return -ENOMEM;
+    }
+    hc_upstream_health_t* h = &client->health[client->health_count++];
+    memset(h, 0, sizeof(*h));
+    snprintf(h->host, sizeof(h->host), "%s", host);
+    h->port = port;
+    if (failed) {
+        h->consecutive_failures = 1;
+        h->last_failure_ms = now;
+    }
+    csilk_mutex_unlock(&client->mutex);
+    return 0;
+}
+
+static int
+_hc_upstream_healthy(csilk_http_client_t* client, const char* host, int port)
+{
+    if (!client || !host) {
+        return 1;
+    }
+    uint64_t now = _csilk_hc_now_ms();
+    csilk_mutex_lock(&client->mutex);
+    int healthy = 1;
+    for (size_t i = 0; i < client->health_count; i++) {
+        if (client->health[i].port == port &&
+            strncmp(client->health[i].host, host, sizeof(client->health[i].host)) == 0) {
+            if (client->health[i].marked_down) {
+                if (now - client->health[i].last_failure_ms >= CSILK_HC_HEALTH_DOWN_MS) {
+                    /* Cool-down elapsed: allow a probe (half-open). */
+                    client->health[i].marked_down = 0;
+                    client->health[i].consecutive_failures = 0;
+                } else {
+                    healthy = 0;
+                }
+            }
+            break;
+        }
+    }
+    csilk_mutex_unlock(&client->mutex);
+    return healthy;
+}
+
+/* Weak-symbol bridge to csilk_middleware's circuit breaker: avoids a hard
+ * link dependency from csilk_http upward.  @p breaker must point to a
+ * csilk_circuit_breaker_t created by csilk_circuit_breaker_new(). */
+extern void _csilk_cb_record_success(void* cb) __attribute__((weak));
+extern void _csilk_cb_record_failure(void* cb) __attribute__((weak));
+extern int  _csilk_cb_get_state(const void* cb) __attribute__((weak));
+
+static void
+_hc_breaker_record(void* breaker, int success)
+{
+    if (!breaker) {
+        return;
+    }
+    if (success) {
+        if (&_csilk_cb_record_success) {
+            _csilk_cb_record_success(breaker);
+        }
+    } else {
+        if (&_csilk_cb_record_failure) {
+            _csilk_cb_record_failure(breaker);
+        }
+    }
+}
+
+static int
+_hc_breaker_open(void* breaker)
+{
+    if (!breaker || !(&_csilk_cb_get_state)) {
+        return 0;
+    }
+    return _csilk_cb_get_state(breaker) == 1; /* OPEN */
+}
+
+static int
+_hc_reverse_proxy_ext(csilk_http_client_t* client,
+                      csilk_ctx_t*         c,
+                      const char*          upstream_base_url,
+                      unsigned int         timeout_ms,
+                      int                  allow_private_ips,
+                      int                  max_attempts,
+                      int                  retry_on_5xx,
+                      void*                breaker)
+{
+    if (!c || !upstream_base_url || upstream_base_url[0] == '\0') {
+        return -EINVAL;
+    }
+    if (_hc_breaker_open(breaker)) {
+        csilk_string(c, CSILK_STATUS_SERVICE_UNAVAILABLE, "Service Unavailable (circuit open)");
+        return -EBUSY;
+    }
+    if (max_attempts <= 0) {
+        max_attempts = 1;
+    }
+
+    int  is_https = 0;
+    char uhost[256] = {0};
+    int  uport = 0;
+    char utarget[64] = {0};
+    _hc_parse_url_parts(
+        upstream_base_url, &is_https, uhost, sizeof(uhost), &uport, utarget, sizeof(utarget));
+    if (!_hc_upstream_healthy(client, uhost, uport)) {
+        csilk_string(c, CSILK_STATUS_SERVICE_UNAVAILABLE, "Service Unavailable (upstream down)");
+        return -EHOSTUNREACH;
+    }
+
+    int last_rc = -1;
+    for (int attempt = 1; attempt <= max_attempts; attempt++) {
+        int rc = _hc_reverse_proxy(client, c, upstream_base_url, timeout_ms, allow_private_ips);
+        if (rc == 0) {
+            _hc_breaker_record(breaker, 1);
+            _hc_upstream_health_mark(client, uhost, uport, 0);
+            return 0;
+        }
+        last_rc = rc;
+        _hc_breaker_record(breaker, 0);
+        _hc_upstream_health_mark(client, uhost, uport, 1);
+
+        int resp_status = csilk_ctx_get_status(c);
+        int retryable =
+            (rc == -ETIMEDOUT || rc == -ECONNRESET || rc == -ECONNREFUSED || rc == -EPIPE);
+        if (!retryable && retry_on_5xx && resp_status >= 500 && resp_status < 600) {
+            retryable = 1;
+        }
+        if (!retryable || attempt == max_attempts) {
+            break;
+        }
+    }
+    return last_rc;
 }
 
 CSILK_INTERNAL int
