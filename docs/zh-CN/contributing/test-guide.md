@@ -117,7 +117,7 @@ void test_full_request_cycle(void) {
 
     // 注册处理器
     void handler(csilk_ctx_t* c) {
-        csilk_json(c, 200, cJSON_CreateString("OK"));
+        csilk_json(c, 200, "OK");
     }
     csilk_handler_t handlers[] = {handler};
     csilk_router_add(router, "GET", "/test", handlers, 1);
