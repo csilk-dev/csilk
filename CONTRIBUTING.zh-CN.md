@@ -230,6 +230,7 @@ cmake --build build --target tidy
 - [ ] `cmake --build build --target format`（代码风格）
 - [ ] `cmake --build build --target tidy`（静态分析）
 - [ ] `ctest --output-on-failure`（所有测试通过）
+- [ ] `./scripts/ci_monitor.sh`（可选：本地 CI 健康状态一键巡检）
 
 ## Pull Request 流程
 

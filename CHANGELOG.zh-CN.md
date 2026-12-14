@@ -7,6 +7,15 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **可选 CORM 数据库后端（`-DCSILK_DB_USE_CORM=ON`）**：通过 CORM 实现 `csilk_db` 内置 `"sqlite"` 与 `"postgres"` 驱动（`src/modules/db/corm_driver.c`），完整保留 `csilk_db` 冻结 ABI、预编译语句与事务保存点语义；支持通过 `FetchContent` 自动拉取（默认 `v1.0.3`）或通过 `CSILK_CORM_SOURCE_DIR` 指定本地源码树。
+- **本地 CI 健康监控脚本（`scripts/ci_monitor.sh`）**：提供幂等、可重复执行的本地门禁与单元测试巡检脚本。
+
+### 修复
+
+- **CORM 对等性测试可移植性**：在 `test_db_corm_parity` 中改用可移植临时目录与 `mkstemp`。
+
 ## [2.0.3] - 2026-12-10
 
 ## [2.0.2] - 2026-12-09

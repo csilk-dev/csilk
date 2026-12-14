@@ -251,6 +251,7 @@ make
 # 可用 CMake 选项：
 #   -DCSILK_BUILD_STABLE=OFF              仅构建 T1 轻量 Web Core（默认 OFF）或开启全部 T2 受支持领域模块（ON）
 #   -DCSILK_ENABLE_DB=OFF                 可选数据库抽象层与迁移引擎
+#   -DCSILK_DB_USE_CORM=OFF               使用 CORM 作为 csilk_db 内置 sqlite/postgres 驱动后端（自动 FetchContent 或指定 CSILK_CORM_SOURCE_DIR）
 #   -DCSILK_ENABLE_MQ=OFF                 可选事件总线、PubSub 与 WAL 持久化
 #   -DCSILK_ENABLE_OBSERVABILITY=OFF      可选 OTLP 链路追踪与导出、CPU 火焰图与管理后台 UI
 #   -DCSILK_ENABLE_MIDDLEWARE=OFF         可选中间件套件：会话、限流、WAF、CSRF、令牌认证、熔断器

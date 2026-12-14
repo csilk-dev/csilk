@@ -378,7 +378,27 @@ void register_my_db(void) {
 
 ---
 
-## 10. 最佳实践
+## 10. 可选 CORM 后端（`CSILK_DB_USE_CORM`）
+
+开启 `-DCSILK_DB_USE_CORM=ON`（需同时开启 `-DCSILK_ENABLE_DB=ON` 或 `-DCSILK_BUILD_STABLE=ON`）后，`csilk_db` 内置的 `"sqlite"` 与 `"postgres"` 驱动将切换至 **CORM** 后端（`src/modules/db/corm_driver.c`），同时完全保留 `csilk_db` 的冻结 ABI、驱动名称、预编译语句与事务保存点语义：
+
+```bash
+# 自动通过 CMake FetchContent 拉取 CORM（默认 tag: v1.0.3）
+cmake -B build_corm -S . -DCSILK_ENABLE_DB=ON -DCSILK_DB_USE_CORM=ON
+
+# 或指向本地 CORM 源码目录
+cmake -B build_corm -S . -DCSILK_ENABLE_DB=ON -DCSILK_DB_USE_CORM=ON \
+  -DCSILK_CORM_SOURCE_DIR=/path/to/CORM
+```
+
+相关 CMake 变量：
+- `CSILK_DB_USE_CORM`（默认 `OFF`）：启用 CORM 驱动后端。
+- `CSILK_CORM_SOURCE_DIR`（默认空）：本地 CORM 源码路径。
+- `CSILK_CORM_GIT_REPOSITORY` / `CSILK_CORM_GIT_TAG`（默认 `v1.0.3`）：远程拉取地址与版本标签。
+
+---
+
+## 11. 最佳实践
 
 | 实践 | 说明 |
 |:-----|:------|

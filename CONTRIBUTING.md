@@ -452,6 +452,9 @@ Test execution (isolated, memory-capped) and the multi-variant gate:
 
 # src/, include/ or cmake/ changed? Core-Only + Stable isolated gate:
 ./scripts/verify_variants.sh            # adds --unit-only for a fast pass
+
+# Local CI health monitor (checks build_core/build_full, unit tests, and gates):
+./scripts/ci_monitor.sh
 ```
 
 When adding a public `csilk_*` symbol, regenerate the frozen baseline with

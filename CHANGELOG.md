@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Optional CORM database backend (`-DCSILK_DB_USE_CORM=ON`)**: backs `csilk_db` built-in `"sqlite"` and `"postgres"` drivers with CORM (`src/modules/db/corm_driver.c`) while preserving `csilk_db`'s frozen ABI, prepared statements, and transaction savepoint semantics; auto-fetches CORM (`v1.0.3` by default) via `FetchContent` or uses `CSILK_CORM_SOURCE_DIR`.
+- **Local CI health monitor (`scripts/ci_monitor.sh`)**: idempotent script running `build_core` / `build_full` unit tests and gate checks for continuous local monitoring.
+
+### Fixed
+
+- **CORM parity test portability**: switched `test_db_corm_parity` to portable temporary directory resolution and `mkstemp`.
+
 ## [2.0.3] - 2026-12-10
 
 ## [2.0.2] - 2026-12-09

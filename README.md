@@ -251,6 +251,7 @@ make
 # Available CMake options:
 #   -DCSILK_BUILD_STABLE=OFF             Build T1 Web Core only (OFF) or enable all T2 supported modules (ON)
 #   -DCSILK_ENABLE_DB=OFF                Optional Database drivers & migrations
+#   -DCSILK_DB_USE_CORM=OFF              Back csilk_db built-in sqlite/postgres drivers with CORM (auto-fetched or CSILK_CORM_SOURCE_DIR)
 #   -DCSILK_ENABLE_MQ=OFF                Optional Message Queue & PubSub / WAL
 #   -DCSILK_ENABLE_OBSERVABILITY=OFF     Optional OTLP tracing/exporter, CPU flamegraph & Admin Dashboard
 #   -DCSILK_ENABLE_MIDDLEWARE=OFF        Optional middleware suite: sessions, rate limiting, WAF, CSRF, token auth, circuit breaker
