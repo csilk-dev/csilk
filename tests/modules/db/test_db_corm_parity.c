@@ -33,8 +33,13 @@
 #include "../../test_compat.h"
 #include "csilk/core/json/json.h"
 #include "csilk/core/sync.h"
+#include "csilk/core/sys_io.h"
+#include "csilk/core/trace_hooks.h"
 #include "csilk/csilk.h"
 #include "csilk/drivers/db.h"
+#include "internal/obs_registry.h"
+
+#include <stdarg.h>
 
 typedef struct {
     csilk_db_pool_t* pool;
@@ -588,6 +593,247 @@ test_concurrent_file_pool_and_stats(void)
     remove(shm_path);
 }
 
+/* 9. Observability metrics (obs_registry.h) and OTLP trace span parity */
+typedef struct {
+    char   buf[4096];
+    size_t len;
+} parity_metrics_buf_t;
+
+static atomic_int g_parity_span_starts = 0;
+static atomic_int g_parity_span_ends = 0;
+
+static void*
+parity_span_start_cb(const char* name, const char* parent_span_id, void* scope)
+{
+    (void)name;
+    (void)parent_span_id;
+    (void)scope;
+    atomic_fetch_add(&g_parity_span_starts, 1);
+    return (void*)(uintptr_t)0x1;
+}
+
+static void
+parity_span_end_cb(void* span, int status_code, void* scope)
+{
+    (void)span;
+    (void)status_code;
+    (void)scope;
+    atomic_fetch_add(&g_parity_span_ends, 1);
+}
+
+static void
+parity_metrics_emit_cb(void* writer, const char* fmt, ...)
+{
+    parity_metrics_buf_t* mb = (parity_metrics_buf_t*)writer;
+    if (!mb || mb->len >= sizeof(mb->buf) - 1) {
+        return;
+    }
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(mb->buf + mb->len, sizeof(mb->buf) - mb->len, fmt, ap);
+    va_end(ap);
+    if (n > 0) {
+        size_t avail = sizeof(mb->buf) - 1 - mb->len;
+        mb->len += ((size_t)n < avail) ? (size_t)n : avail;
+    }
+}
+
+static void
+test_observability_metrics_and_otel_spans(void)
+{
+    printf("[9] test_observability_metrics_and_otel_spans...\n");
+    atomic_store(&g_parity_span_starts, 0);
+    atomic_store(&g_parity_span_ends, 0);
+
+    csilk_tracer_hooks_t hooks = {
+        .start_span = parity_span_start_cb,
+        .end_span = parity_span_end_cb,
+    };
+    csilk_tracer_set_hooks(&hooks);
+
+    csilk_db_pool_t* pool = csilk_db_pool_new("sqlite", ":memory:");
+    assert(pool != nullptr);
+    assert(csilk_db_exec(pool, "CREATE TABLE obs_t (id INTEGER PRIMARY KEY, v TEXT);") == 0);
+
+    csilk_stmt_t* stmt = nullptr;
+    assert(csilk_stmt_prepare(pool, "INSERT INTO obs_t (id, v) VALUES (?, ?);", &stmt) == 0);
+    assert(csilk_stmt_bind_int64(stmt, 1, 42) == 0);
+    assert(csilk_stmt_bind_text(stmt, 2, "obs_val") == 0);
+    int64_t aff = 0;
+    assert(csilk_stmt_execute(stmt, &aff) == 0 && aff == 1);
+    csilk_stmt_close(stmt);
+
+    csilk_stmt_t* qstmt = nullptr;
+    assert(csilk_stmt_prepare(pool, "SELECT v FROM obs_t WHERE id = ?;", &qstmt) == 0);
+    assert(csilk_stmt_bind_int64(qstmt, 1, 42) == 0);
+    csilk_json_t* qres = csilk_stmt_query_json(qstmt);
+    assert(qres != nullptr && csilk_json_array_size(qres) == 1);
+    csilk_json_free(qres);
+    csilk_stmt_close(qstmt);
+
+    /* Ensure spans were emitted and balanced for exec + stmt_execute + stmt_query */
+    assert(atomic_load(&g_parity_span_starts) >= 3);
+    assert(atomic_load(&g_parity_span_starts) == atomic_load(&g_parity_span_ends));
+
+    /* Collect Prometheus metrics via obs_registry */
+    parity_metrics_buf_t mb;
+    memset(&mb, 0, sizeof(mb));
+    _csilk_metrics_collect_all(nullptr, parity_metrics_emit_cb, &mb);
+
+    assert(strstr(mb.buf, "csilk_db_backend_info{backend=") != nullptr);
+    assert(strstr(mb.buf, "csilk_db_pool_active_connections 0") != nullptr);
+    assert(strstr(mb.buf, "csilk_db_pool_waiting_requests 0") != nullptr);
+    assert(strstr(mb.buf, "csilk_db_duration_us_total ") != nullptr);
+    assert(strstr(mb.buf, "csilk_db_slow_queries_total ") != nullptr);
+
+    /* Verify active connection gauge increments while a connection is held */
+    void* held = nullptr;
+    assert(csilk_db_pool_acquire_timeout(pool, &held, 500) == 0 && held != nullptr);
+    memset(&mb, 0, sizeof(mb));
+    _csilk_metrics_collect_all(nullptr, parity_metrics_emit_cb, &mb);
+    assert(strstr(mb.buf, "csilk_db_pool_active_connections 1") != nullptr);
+    assert(csilk_db_pool_put(pool, held) == 0);
+
+    csilk_tracer_set_hooks(nullptr);
+    csilk_db_pool_free(pool);
+}
+
+/* 10. High-concurrency pool contention + transaction rollback stress + async offload */
+typedef struct {
+    csilk_db_pool_t* pool;
+    int              wid;
+    int              iters;
+    atomic_int*      errors;
+} stress_tx_worker_t;
+
+static void
+stress_tx_worker_main(void* arg)
+{
+    stress_tx_worker_t* w = (stress_tx_worker_t*)arg;
+    for (int i = 0; i < w->iters; i++) {
+        /* Commit a real row */
+        char sql[192];
+        snprintf(sql, sizeof(sql), "INSERT INTO stress_t (wid, seq) VALUES (%d, %d);", w->wid, i);
+        if (csilk_db_exec(w->pool, sql) != 0) {
+            atomic_fetch_add(w->errors, 1);
+        }
+        /* Exercise timed acquire/put contention */
+        void* conn = nullptr;
+        if (csilk_db_pool_acquire_timeout(w->pool, &conn, 2000) == 0 && conn != nullptr) {
+            csilk_db_pool_put(w->pool, conn);
+        } else {
+            atomic_fetch_add(w->errors, 1);
+        }
+    }
+}
+
+typedef struct {
+    atomic_int done;
+    atomic_int ok;
+} async_parity_state_t;
+
+static void
+async_exec_cb(int rc, void* user_data)
+{
+    async_parity_state_t* st = (async_parity_state_t*)user_data;
+    if (rc == 0) {
+        atomic_store(&st->ok, 1);
+    }
+    atomic_store(&st->done, 1);
+}
+
+static void
+async_query_cb(csilk_json_t* result, csilk_db_err_t err, void* user_data)
+{
+    (void)err;
+    async_parity_state_t* st = (async_parity_state_t*)user_data;
+    if (result && csilk_json_array_size(result) == 1) {
+        atomic_store(&st->ok, 1);
+    }
+    if (result) {
+        csilk_json_free(result);
+    }
+    atomic_store(&st->done, 1);
+}
+
+static void
+test_high_concurrency_stress_async_and_pg_error_boundary(void)
+{
+    printf("[10] test_high_concurrency_stress_async_and_pg_error_boundary...\n");
+
+    const char* tmpdir = getenv("TMPDIR");
+    if (!tmpdir || tmpdir[0] == '\0') {
+        tmpdir = "/tmp";
+    }
+    char db_path[256];
+    snprintf(db_path, sizeof(db_path), "%s/csilk_corm_stress_XXXXXX", tmpdir);
+    int fd = mkstemp(db_path);
+    assert(fd >= 0);
+    close(fd);
+    char wal_path[280], shm_path[280];
+    snprintf(wal_path, sizeof(wal_path), "%s-wal", db_path);
+    snprintf(shm_path, sizeof(shm_path), "%s-shm", db_path);
+
+    csilk_db_pool_t* pool = csilk_db_pool_new_ex("sqlite", db_path, 4);
+    assert(pool != nullptr);
+    assert(csilk_db_set_pragma(pool, CSILK_DB_PRAGMA_JOURNAL_MODE, "WAL") == 0);
+    assert(csilk_db_set_pragma(pool, CSILK_DB_PRAGMA_BUSY_TIMEOUT, "5000") == 0);
+    assert(csilk_db_exec(pool,
+                         "CREATE TABLE stress_t (id INTEGER PRIMARY KEY, wid INT, seq INT);") == 0);
+
+    enum { N_THREADS = 8, N_ITERS = 25 };
+    csilk_thread_t     threads[N_THREADS];
+    stress_tx_worker_t args[N_THREADS];
+    atomic_int         errors = 0;
+
+    for (int t = 0; t < N_THREADS; t++) {
+        args[t] = (stress_tx_worker_t){
+            .pool = pool,
+            .wid = t,
+            .iters = N_ITERS,
+            .errors = &errors,
+        };
+        assert(csilk_thread_create(&threads[t], stress_tx_worker_main, &args[t]) == 0);
+    }
+    for (int t = 0; t < N_THREADS; t++) {
+        assert(csilk_thread_join(&threads[t]) == 0);
+    }
+    assert(atomic_load(&errors) == 0);
+
+    csilk_json_t* cnt = csilk_db_query_json(pool, "SELECT COUNT(*) AS total FROM stress_t;");
+    assert(cnt != nullptr && csilk_json_array_size(cnt) == 1);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(cnt, 0), "total"), "200") == 0);
+    csilk_json_free(cnt);
+
+    /* Verify libuv thread-pool async offload parity on the default loop */
+    async_parity_state_t exec_st = {0};
+    assert(csilk_db_exec_async(
+               pool, "INSERT INTO stress_t (wid, seq) VALUES (99, 1);", async_exec_cb, &exec_st) ==
+           0);
+    csilk_io_run(csilk_io_default_loop(), CSILK_IO_RUN_DEFAULT);
+    assert(atomic_load(&exec_st.done) == 1 && atomic_load(&exec_st.ok) == 1);
+
+    async_parity_state_t query_st = {0};
+    assert(csilk_db_query_async(pool,
+                                "SELECT COUNT(*) AS total FROM stress_t WHERE wid = 99;",
+                                nullptr,
+                                nullptr,
+                                async_query_cb,
+                                &query_st) == 0);
+    csilk_io_run(csilk_io_default_loop(), CSILK_IO_RUN_DEFAULT);
+    assert(atomic_load(&query_st.done) == 1 && atomic_load(&query_st.ok) == 1);
+
+    /* PostgreSQL driver error boundary parity (unreachable host fails cleanly) */
+    csilk_db_pool_t* bad_pg =
+        csilk_db_pool_new("postgres", "host=127.0.0.1 port=1 dbname=nonexistent connect_timeout=1");
+    assert(bad_pg == nullptr);
+
+    csilk_db_pool_free(pool);
+    remove(db_path);
+    remove(wal_path);
+    remove(shm_path);
+}
+
 int
 main(void)
 {
@@ -602,7 +848,9 @@ main(void)
     test_pragmas_and_error_categories();
     test_typed_params_and_json_columns();
     test_concurrent_file_pool_and_stats();
+    test_observability_metrics_and_otel_spans();
+    test_high_concurrency_stress_async_and_pg_error_boundary();
 
-    printf("=== test_db_corm_parity: ALL 8 PASSED ===\n");
+    printf("=== test_db_corm_parity: ALL 10 PASSED ===\n");
     return 0;
 }

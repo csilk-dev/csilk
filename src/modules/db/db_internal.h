@@ -118,8 +118,14 @@ extern CSILK_INTERNAL atomic_uint_fast64_t           db_queries_total;
 extern CSILK_INTERNAL atomic_uint_fast64_t           db_execs_total;
 extern CSILK_INTERNAL atomic_uint_fast64_t           db_errors_total;
 extern CSILK_INTERNAL atomic_uint_fast64_t           db_duration_us_total;
+extern CSILK_INTERNAL atomic_uint_fast64_t           db_slow_queries_total;
+extern CSILK_INTERNAL atomic_int_fast64_t            db_pool_active_conns;
+extern CSILK_INTERNAL atomic_int_fast64_t            db_pool_waiting_reqs;
 extern CSILK_INTERNAL _Thread_local csilk_db_pool_t* tls_bound_pool;
 extern CSILK_INTERNAL _Thread_local void*            tls_bound_conn;
 extern CSILK_INTERNAL _Thread_local csilk_db_err_t   tls_last_err;
+
+CSILK_INTERNAL void
+_csilk_db_record_slow_query(const char* op, const char* sql, uint64_t duration_us);
 
 #endif

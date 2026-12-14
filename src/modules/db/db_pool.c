@@ -95,6 +95,7 @@ _db_claim_slot_locked(csilk_db_pool_t* pool,
             if (!pool->conn_holder_flags[i] && pool->conn_async_lease[i] == 0) {
                 pool->conn_holder_flags[i] = true;
                 pool->conn_holders[i] = me;
+                atomic_fetch_add_explicit(&db_pool_active_conns, 1, memory_order_relaxed);
                 *out_slot = i;
                 *out_conn = pool->connections[i];
                 *out_reentrant = false;
@@ -123,6 +124,7 @@ _db_claim_slot_locked(csilk_db_pool_t* pool,
     }
     pool->conn_holder = me;
     pool->conn_holder_set = true;
+    atomic_fetch_add_explicit(&db_pool_active_conns, 1, memory_order_relaxed);
     *out_slot = 0;
     *out_conn = pool->connection;
     *out_reentrant = false;
@@ -134,11 +136,13 @@ _db_release_slot_locked(csilk_db_pool_t* pool, int slot)
 {
     int n = pool->max_conns > 0 ? pool->max_conns : 1;
     if (n > 1) {
-        if (slot >= 0 && slot < n) {
+        if (slot >= 0 && slot < n && pool->conn_holder_flags[slot]) {
             pool->conn_holder_flags[slot] = false;
+            atomic_fetch_sub_explicit(&db_pool_active_conns, 1, memory_order_relaxed);
         }
-    } else {
+    } else if (pool->conn_holder_set) {
         pool->conn_holder_set = false;
+        atomic_fetch_sub_explicit(&db_pool_active_conns, 1, memory_order_relaxed);
     }
 }
 
@@ -156,7 +160,9 @@ _db_slot_enter(csilk_db_pool_t* pool, db_slot_guard_t* g, bool pin_slot0)
         return -1;
     }
     while (!_db_claim_slot_locked(pool, me, pin_slot0, &g->slot, &g->conn, &g->reentrant)) {
+        atomic_fetch_add_explicit(&db_pool_waiting_reqs, 1, memory_order_relaxed);
         csilk_cond_wait(&pool->pool_cond, &pool->mutex);
+        atomic_fetch_sub_explicit(&db_pool_waiting_reqs, 1, memory_order_relaxed);
         if (pool->pool_closing || !_db_pool_has_any_conn_locked(pool)) {
             csilk_mutex_unlock(&pool->mutex);
             return -1;
@@ -329,6 +335,7 @@ csilk_db_pool_acquire_timeout(csilk_db_pool_t* pool, void** conn, uint64_t timeo
             if (!pool->conn_holder_flags[i] && pool->conn_async_lease[i] == 0) {
                 pool->conn_holder_flags[i] = true;
                 pool->conn_holders[i] = me;
+                atomic_fetch_add_explicit(&db_pool_active_conns, 1, memory_order_relaxed);
                 *conn = pool->connections[i];
                 csilk_mutex_unlock(&pool->mutex);
                 return 0;
@@ -345,6 +352,7 @@ csilk_db_pool_acquire_timeout(csilk_db_pool_t* pool, void** conn, uint64_t timeo
             if (!pool->conn_holder_set) {
                 pool->conn_holder = csilk_thread_self();
                 pool->conn_holder_set = true;
+                atomic_fetch_add_explicit(&db_pool_active_conns, 1, memory_order_relaxed);
                 *conn = pool->connection;
                 csilk_mutex_unlock(&pool->mutex);
                 return 0;
@@ -383,7 +391,9 @@ csilk_db_pool_acquire_timeout(csilk_db_pool_t* pool, void** conn, uint64_t timeo
             return -1;
         }
         uint64_t remaining_ns = deadline_ns - now_ns;
-        int      rc = csilk_cond_timedwait(&pool->pool_cond, &pool->mutex, remaining_ns);
+        atomic_fetch_add_explicit(&db_pool_waiting_reqs, 1, memory_order_relaxed);
+        int rc = csilk_cond_timedwait(&pool->pool_cond, &pool->mutex, remaining_ns);
+        atomic_fetch_sub_explicit(&db_pool_waiting_reqs, 1, memory_order_relaxed);
         if (rc != 0) {
             /* Timeout (or spurious wake with no time left). */
             if (_db_pool_has_free_slot_locked(pool)) {
@@ -413,6 +423,7 @@ csilk_db_pool_acquire_timeout(csilk_db_pool_t* pool, void** conn, uint64_t timeo
                 if (!pool->conn_holder_flags[i] && pool->conn_async_lease[i] == 0) {
                     pool->conn_holder_flags[i] = true;
                     pool->conn_holders[i] = me;
+                    atomic_fetch_add_explicit(&db_pool_active_conns, 1, memory_order_relaxed);
                     *conn = pool->connections[i];
                     csilk_mutex_unlock(&pool->mutex);
                     return 0;
@@ -436,6 +447,7 @@ csilk_db_pool_acquire_timeout(csilk_db_pool_t* pool, void** conn, uint64_t timeo
             } else {
                 pool->conn_holder = me;
                 pool->conn_holder_set = true;
+                atomic_fetch_add_explicit(&db_pool_active_conns, 1, memory_order_relaxed);
                 *conn = pool->connection;
                 csilk_mutex_unlock(&pool->mutex);
                 return 0;
@@ -488,7 +500,10 @@ csilk_db_pool_put(csilk_db_pool_t* pool, void* conn)
                     csilk_mutex_unlock(&pool->mutex);
                     return -1;
                 }
-                pool->conn_holder_flags[i] = false;
+                if (pool->conn_holder_flags[i]) {
+                    pool->conn_holder_flags[i] = false;
+                    atomic_fetch_sub_explicit(&db_pool_active_conns, 1, memory_order_relaxed);
+                }
                 csilk_cond_broadcast(&pool->pool_cond); /* wake any timed acquire waiters */
                 csilk_mutex_unlock(&pool->mutex);
                 return 0;
@@ -530,7 +545,10 @@ csilk_db_pool_put(csilk_db_pool_t* pool, void* conn)
             return -1;
         }
     }
-    pool->conn_holder_set = false;
+    if (pool->conn_holder_set) {
+        pool->conn_holder_set = false;
+        atomic_fetch_sub_explicit(&db_pool_active_conns, 1, memory_order_relaxed);
+    }
     csilk_cond_broadcast(&pool->pool_cond); /* wake any timed acquire waiters */
     csilk_mutex_unlock(&pool->mutex);
     return 0;

@@ -53,6 +53,39 @@ CSILK_INTERNAL atomic_uint_fast64_t db_queries_total = 0;
 CSILK_INTERNAL atomic_uint_fast64_t db_execs_total = 0;
 CSILK_INTERNAL atomic_uint_fast64_t db_errors_total = 0;
 CSILK_INTERNAL atomic_uint_fast64_t db_duration_us_total = 0;
+CSILK_INTERNAL atomic_uint_fast64_t db_slow_queries_total = 0;
+CSILK_INTERNAL atomic_int_fast64_t  db_pool_active_conns = 0;
+CSILK_INTERNAL atomic_int_fast64_t  db_pool_waiting_reqs = 0;
+
+static uint64_t
+_db_slow_query_threshold_us(void)
+{
+    const char* env = getenv("CSILK_DB_SLOW_QUERY_MS");
+    if (!env || env[0] == '\0') {
+        return 100000ULL; /* default 100 ms */
+    }
+    char* end = NULL;
+    long  ms = strtol(env, &end, 10);
+    if (!end || end == env || ms <= 0) {
+        return 0ULL; /* disabled */
+    }
+    return (uint64_t)ms * 1000ULL;
+}
+
+CSILK_INTERNAL void
+_csilk_db_record_slow_query(const char* op, const char* sql, uint64_t duration_us)
+{
+    uint64_t threshold_us = _db_slow_query_threshold_us();
+    if (threshold_us == 0 || duration_us < threshold_us) {
+        return;
+    }
+    atomic_fetch_add_explicit(&db_slow_queries_total, 1, memory_order_relaxed);
+    CSILK_LOG_W("Slow DB %s (%.2f ms >= %.2f ms): %.120s",
+                op ? op : "op",
+                (double)duration_us / 1000.0,
+                (double)threshold_us / 1000.0,
+                sql ? sql : "(prepared)");
+}
 
 /* --- Thread-local active connection & error binding for unlocked execution --- */
 CSILK_INTERNAL _Thread_local csilk_db_pool_t* tls_bound_pool = NULL;
@@ -132,12 +165,35 @@ csilk_db_get_stats(csilk_db_stats_t* stats)
     stats->duration_us_total = atomic_load(&db_duration_us_total);
 }
 
+static const char*
+_db_backend_name(void)
+{
+#ifdef CSILK_DB_USE_CORM
+    return "corm";
+#else
+    return "native";
+#endif
+}
+
 static void
 db_metrics_collect(csilk_ctx_t* c, csilk_metrics_emit_fn emit, void* writer)
 {
     (void)c;
     csilk_db_stats_t db = {0};
     csilk_db_get_stats(&db);
+    int64_t  active = atomic_load_explicit(&db_pool_active_conns, memory_order_relaxed);
+    int64_t  waiting = atomic_load_explicit(&db_pool_waiting_reqs, memory_order_relaxed);
+    uint64_t slow = atomic_load_explicit(&db_slow_queries_total, memory_order_relaxed);
+    if (active < 0) {
+        active = 0;
+    }
+    if (waiting < 0) {
+        waiting = 0;
+    }
+
+    emit(writer, "csilk_db_backend_info{backend=\"%s\"} 1\n", _db_backend_name());
+    emit(writer, "csilk_db_pool_active_connections %lld\n", (long long)active);
+    emit(writer, "csilk_db_pool_waiting_requests %lld\n", (long long)waiting);
     if (db.queries_total + db.execs_total > 0) {
         emit(writer,
              "csilk_db_operations_total{type=\"query\"} %llu\n",
@@ -146,6 +202,8 @@ db_metrics_collect(csilk_ctx_t* c, csilk_metrics_emit_fn emit, void* writer)
              "csilk_db_operations_total{type=\"exec\"} %llu\n",
              (unsigned long long)db.execs_total);
         emit(writer, "csilk_db_errors_total %llu\n", (unsigned long long)db.errors_total);
+        emit(writer, "csilk_db_duration_us_total %llu\n", (unsigned long long)db.duration_us_total);
+        emit(writer, "csilk_db_slow_queries_total %llu\n", (unsigned long long)slow);
     }
 }
 
@@ -155,13 +213,27 @@ db_admin_stats(csilk_ctx_t* c)
     (void)c;
     csilk_db_stats_t db_stats = {0};
     csilk_db_get_stats(&db_stats);
+    int64_t  active = atomic_load_explicit(&db_pool_active_conns, memory_order_relaxed);
+    int64_t  waiting = atomic_load_explicit(&db_pool_waiting_reqs, memory_order_relaxed);
+    uint64_t slow = atomic_load_explicit(&db_slow_queries_total, memory_order_relaxed);
+    if (active < 0) {
+        active = 0;
+    }
+    if (waiting < 0) {
+        waiting = 0;
+    }
     csilk_json_t* db = csilk_json_object();
     if (!db) {
         return NULL;
     }
+    csilk_json_add_string(db, "backend", _db_backend_name());
     csilk_json_add_number(db, "queries", (double)db_stats.queries_total);
     csilk_json_add_number(db, "execs", (double)db_stats.execs_total);
     csilk_json_add_number(db, "errors", (double)db_stats.errors_total);
+    csilk_json_add_number(db, "duration_us_total", (double)db_stats.duration_us_total);
+    csilk_json_add_number(db, "slow_queries", (double)slow);
+    csilk_json_add_number(db, "active_connections", (double)active);
+    csilk_json_add_number(db, "waiting_requests", (double)waiting);
     csilk_json_add_number(db,
                           "avg_duration",
                           db_stats.queries_total + db_stats.execs_total > 0

@@ -48,6 +48,7 @@ csilk_db_query_json(csilk_db_pool_t* pool, const char* sql)
 
     uint64_t duration = (csilk_io_hrtime() - start) / 1000;
     atomic_fetch_add(&db_duration_us_total, duration);
+    _csilk_db_record_slow_query("query", sql, duration);
 
     csilk_trace_span_end(span, result ? 1 : 2);
 
@@ -409,6 +410,7 @@ csilk_db_exec(csilk_db_pool_t* pool, const char* sql)
 
     uint64_t duration = (csilk_io_hrtime() - start) / 1000;
     atomic_fetch_add(&db_duration_us_total, duration);
+    _csilk_db_record_slow_query("exec", sql, duration);
 
     csilk_trace_span_end(span, rc == 0 ? 1 : 2);
 

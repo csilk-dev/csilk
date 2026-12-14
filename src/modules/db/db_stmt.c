@@ -9,6 +9,7 @@
 #include "csilk/csilk.h"
 #include "csilk/core/log.h"
 #include "csilk/core/sync.h"
+#include "csilk/core/trace_hooks.h"
 
 #include <stdatomic.h>
 #include <stdio.h>
@@ -78,12 +79,26 @@ csilk_stmt_execute(csilk_stmt_t* stmt, int64_t* out_affected_rows)
     if (!stmt || !stmt->pool || !stmt->pool->driver || !stmt->pool->driver->stmt_execute) {
         return -1;
     }
+    void*           span = csilk_trace_span_start("DB:stmt_execute");
+    uint64_t        start = csilk_io_hrtime();
     db_slot_guard_t guard;
     if (_db_slot_enter(stmt->pool, &guard, true) != 0) {
+        atomic_fetch_add(&db_errors_total, 1);
+        csilk_trace_span_end(span, 2);
         return -1;
     }
     int rc = stmt->pool->driver->stmt_execute(stmt, out_affected_rows);
     _db_slot_leave_with_err(&guard, false, CSILK_DB_OK);
+
+    uint64_t duration = (csilk_io_hrtime() - start) / 1000;
+    atomic_fetch_add(&db_duration_us_total, duration);
+    _csilk_db_record_slow_query("stmt_execute", NULL, duration);
+    if (rc == 0) {
+        atomic_fetch_add(&db_execs_total, 1);
+    } else {
+        atomic_fetch_add(&db_errors_total, 1);
+    }
+    csilk_trace_span_end(span, rc == 0 ? 1 : 2);
     return rc;
 }
 
@@ -93,12 +108,26 @@ csilk_stmt_query_json(csilk_stmt_t* stmt)
     if (!stmt || !stmt->pool || !stmt->pool->driver || !stmt->pool->driver->stmt_query_json) {
         return NULL;
     }
+    void*           span = csilk_trace_span_start("DB:stmt_query");
+    uint64_t        start = csilk_io_hrtime();
     db_slot_guard_t guard;
     if (_db_slot_enter(stmt->pool, &guard, true) != 0) {
+        atomic_fetch_add(&db_errors_total, 1);
+        csilk_trace_span_end(span, 2);
         return NULL;
     }
     csilk_json_t* res = stmt->pool->driver->stmt_query_json(stmt);
     _db_slot_leave_with_err(&guard, false, CSILK_DB_OK);
+
+    uint64_t duration = (csilk_io_hrtime() - start) / 1000;
+    atomic_fetch_add(&db_duration_us_total, duration);
+    _csilk_db_record_slow_query("stmt_query", NULL, duration);
+    if (res) {
+        atomic_fetch_add(&db_queries_total, 1);
+    } else {
+        atomic_fetch_add(&db_errors_total, 1);
+    }
+    csilk_trace_span_end(span, res ? 1 : 2);
     return res;
 }
 
