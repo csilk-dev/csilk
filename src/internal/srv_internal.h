@@ -147,7 +147,6 @@ typedef struct CSILK_CACHE_ALIGNED {
     csilk_lfqueue_t  dispatch_queue;  /**< Lock-free MPSC dispatch queue. */
     _Atomic(bool)    dispatch_active; /**< True while dispatch_async is initialized and open. */
     csilk_client_t*  active_clients;  /**< Head of worker-local active connections list. */
-    void*            thread_pool;     /**< io_uring thread pool (NULL in libuv mode). */
     csilk_io_udp_t   h3_udp_handle;   /**< Worker-local UDP listen handle for HTTP/3. */
     bool             h3_udp_active;   /**< True if h3_udp_handle is bound and receiving. */
     void*            h3_transport;    /**< Worker-local csilk_h3_transport_t instance. */
@@ -409,7 +408,6 @@ struct csilk_client_s {
     int              pending_writes;              /**< Active async write requests in flight */
     csilk_io_write_t primary_write_req;           /**< Pre-allocated inline primary write handle */
     char     primary_write_buf[CSILK_PRIMARY_WRITE_BUF_SIZE]; /**< Inline primary write buffer */
-    void*    read_buf;            /**< Pre-allocated read buffer for io_uring */
     size_t   pending_write_bytes; /**< In-flight outbound write bytes (both I/O backends; used by
                                     * backpressure/drain and the public write-queue-size API). */
     size_t   wq_lens[CSILK_WQ_LEN_RING]; /**< FIFO of in-flight write lengths, backend-neutral */
