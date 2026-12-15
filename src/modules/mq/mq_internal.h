@@ -224,7 +224,7 @@ typedef struct {
 /**
  * @brief Internal: Create a new MQ instance bound to the event loop.
  *
- * @param loop  The I/O event loop (libuv or io_uring).
+ * @param loop  The I/O event loop (libuv).
  * @return A new MQ instance (heap-allocated), or NULL on failure.
  */
 CSILK_INTERNAL csilk_mq_t* _csilk_mq_new(csilk_io_loop_t* loop);

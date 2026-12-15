@@ -14,7 +14,7 @@
  *  9. Hot reload RCU/EBR router swapping under active reader contention
  * 10. Cross-thread dispatch queue & TLS task pool stress
  * 11. Multi-worker startup barrier and graceful shutdown
- * 12. io_uring connection generation validation & stale CQE dropping
+ * 12. Connection generation validation & stale completion dropping
  * 13. Arena allocator multi-tier chunk recycling and fast reset
  * 14. HTTP body size-class pool multi-tier reuse and thread cleanup
  * 15. Dynamic router trie mutation and parameter extraction
@@ -548,7 +548,7 @@ test_scenario_cross_thread_dispatch(void)
 }
 
 /* ====================================================================
- * Scenario 11 & 12: Worker Startup, Shutdown Barrier & io_uring Generation
+ * Scenario 11 & 12: Worker Startup, Shutdown Barrier & Connection Generation
  * ==================================================================== */
 static void
 test_scenario_worker_shutdown_and_generation(void)

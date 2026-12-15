@@ -1,6 +1,6 @@
 /**
  * @file test_io_equivalence.c
- * @brief Behavioral equivalence suite shared across libuv and io_uring backends.
+ * @brief Behavioral equivalence suite for the libuv I/O backend (io_uring-capable via UV_USE_IO_URING=1 on Linux).
  *
  * Verifies identical observable behavior across both backends:
  *   1. Loop & monotonic clock + one-shot / repeating / restarted timers
@@ -705,7 +705,7 @@ main(int argc, char** argv)
 
     g_rep.backend = "libuv";
 
-    printf("=== Running libuv vs io_uring Equivalence Suite (%s) ===\n", g_rep.backend);
+    printf("=== Running I/O Equivalence Suite (%s) ===\n", g_rep.backend);
     test_timer_equivalence();
     test_async_equivalence();
     test_tcp_loopback_equivalence();

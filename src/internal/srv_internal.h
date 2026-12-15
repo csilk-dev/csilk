@@ -126,7 +126,7 @@ typedef struct {
  */
 typedef struct CSILK_CACHE_ALIGNED {
     csilk_server_t*  server;        /**< Owning server instance. */
-    csilk_io_loop_t  loop;          /**< This worker's I/O event loop (libuv or io_uring). */
+    csilk_io_loop_t  loop;          /**< This worker's I/O event loop (libuv). */
     csilk_io_loop_t* loop_ptr;      /**< Pointer to the active loop. */
     csilk_io_tcp_t   server_handle; /**< Worker-local listen handle. */
     csilk_client_t*  client_pool[CSILK_CLIENT_POOL_SIZE]; /**< Worker-local free list. */
@@ -251,7 +251,7 @@ typedef struct {
 /**
  * @brief HTTP runtime operations table registered by csilk_http.
  *
- * Allows csilk_runtime (e.g. io_uring backend) to manage async context leases
+ * Allows csilk_runtime to manage async context leases
  * and return pooled read buffers without upward link dependencies on csilk_http.
  */
 typedef struct {
@@ -289,12 +289,12 @@ typedef struct {
 /**
  * @brief Main Server structure — represents the core HTTP server instance.
  *
- * Manages the I/O event loop (libuv or io_uring), HTTP listener, configuration, global
+ * Manages the I/O event loop (libuv), HTTP listener, configuration, global
  * middleware chain, hook registrations, and client connection pooling.
  * Thread-safe for multi-threaded operation via atomic counters and mutexes.
  */
 struct csilk_server_s {
-    csilk_io_loop_t*         loop;           /**< I/O event loop (libuv or io_uring). */
+    csilk_io_loop_t*         loop;           /**< I/O event loop (libuv). */
     int                      loop_owned;     /**< 1 if loop was allocated by server_new. */
     _Atomic(csilk_router_t*) router;         /**< Associated router instance (atomic pointer). */
     csilk_reload_mgr_t       reload_mgr;     /**< Safe hot reload & EBR manager. */
@@ -374,7 +374,7 @@ enum { CSILK_PRIMARY_WRITE_BUF_SIZE = 2048 };
 
 /** @brief Client connection structure — represents a single TCP connection.
  *
- * Holds the I/O stream handle (libuv or io_uring), HTTP parser state, timers for keep-alive
+ * Holds the I/O stream handle (libuv), HTTP parser state, timers for keep-alive
  * and timeouts, TLS context (if HTTPS), and the request/response context.
  * Clients are pooled and reused for performance.
  */
@@ -389,7 +389,7 @@ struct csilk_client_s {
                                     * access goes through _csilk_conn_get_state()
                                     * / _csilk_conn_set_state(). */
 
-    csilk_io_tcp_t handle;             /**< I/O stream handle (libuv or io_uring). */
+    csilk_io_tcp_t handle;             /**< I/O stream handle (libuv). */
 
     csilk_io_timer_t timer;            /**< Connection idle (keep-alive) timer. */
     csilk_io_timer_t read_timer;       /**< Read timeout timer. */
@@ -408,7 +408,7 @@ struct csilk_client_s {
     int              pending_writes;              /**< Active async write requests in flight */
     csilk_io_write_t primary_write_req;           /**< Pre-allocated inline primary write handle */
     char     primary_write_buf[CSILK_PRIMARY_WRITE_BUF_SIZE]; /**< Inline primary write buffer */
-    size_t   pending_write_bytes; /**< In-flight outbound write bytes (both I/O backends; used by
+    size_t   pending_write_bytes;        /**< In-flight outbound write bytes (used by
                                     * backpressure/drain and the public write-queue-size API). */
     size_t   wq_lens[CSILK_WQ_LEN_RING]; /**< FIFO of in-flight write lengths, backend-neutral */
     int      wq_ring_head;               /**< Next write slot in wq_lens */

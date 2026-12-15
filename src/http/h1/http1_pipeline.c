@@ -207,8 +207,8 @@ _csilk_handle_post_response(csilk_client_t* client, int keep_alive)
     } else {
         if (client->pending_writes > 0) {
             /* Defer closing the socket until queued async writes complete
-             * (critical for io_uring where csilk_io_close shuts down the fd
-             * synchronously before in-flight IORING_OP_SEND SQEs finish). */
+             * (csilk_io_close shuts the fd down; in-flight write completions
+             * must finish first). */
             CSILK_LOG_I("_csilk_handle_post_response: deferring close until write done");
             client->close_after_write = 1;
         } else {

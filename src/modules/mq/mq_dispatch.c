@@ -23,7 +23,7 @@
 #include "csilk/protocols/websocket.h"
 #include "mq_internal.h"
 
-/* Forward declaration for synchronous MQ dispatch in io_uring backend */
+/* Forward declaration of the async-handle callback */
 void on_mq_async(csilk_io_async_t* handle);
 
 typedef struct mq_ws_broadcast_task_s {
@@ -175,8 +175,7 @@ _mq_broadcast(csilk_mq_t* mq, const char* event, const char* topic, size_t len)
  * Allocates a message node, copies the topic (strdup) and payload (malloc with
  * a trailing NUL), appends it to the queue under queue_mutex, bumps the
  * published/depth counters, broadcasts a "mq_published" monitor event, and
- * triggers the async handle.  In the io_uring backend with no running loop the
- * queue is processed synchronously inline.
+ * triggers the async handle.
  *
  * @param[in] mq      The MQ instance.
  * @param[in] topic   NUL-terminated topic name (copied).

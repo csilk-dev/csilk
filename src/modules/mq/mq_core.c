@@ -355,7 +355,7 @@ _csilk_mq_obs_ctor(void)
  * publishes into the main loop.  WAL is disabled (wal_fd = -1) until
  * csilk_mq_set_persistence is called.
  *
- * @param[in] loop The I/O event loop (libuv or io_uring).
+ * @param[in] loop The I/O event loop (libuv).
  * @return A new MQ instance (heap-allocated), or NULL on allocation failure.
  */
 CSILK_INTERNAL csilk_mq_t*

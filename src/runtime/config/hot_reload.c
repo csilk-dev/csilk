@@ -30,7 +30,7 @@ typedef struct {
     char*               init_sym;       /**< strdup'd name of the factory symbol. */
     void*               dl_handle;      /**< Current loaded library handle (NULL on start). */
     char*               tmp_path;       /**< Current loaded temp file path (NULL on start). */
-    csilk_io_fs_event_t fs_event;       /**< I/O filesystem watcher (libuv or io_uring). */
+    csilk_io_fs_event_t fs_event;       /**< I/O filesystem watcher (libuv). */
     csilk_io_timer_t    debounce_timer; /**< Debounce timer (100 ms). */
     int                 is_watching;    /**< 1 if filesystem watcher is active. */
     atomic_int          stopping;       /**< 1 once stop has been requested. */

@@ -79,7 +79,7 @@ reject_connection(csilk_io_stream_t* server_stream)
  *      allocations (path strings, query params, arena handler chains).
  *
  *   9. Read: csilk_io_read_start registers the on_read callback with
- *      the I/O backend (libuv or io_uring).
+ *      the I/O backend (libuv).
  *
  * If any step fails (allocation, accept, init), the client is cleaned up
  * via close callbacks and returned to the pool.

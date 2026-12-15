@@ -91,7 +91,7 @@ void csilk_mq_subscribe(csilk_mq_t* mq, const char* topic, csilk_mq_handler_t su
  *
  * The payload is **copied** internally so the caller can reuse the buffer
  * immediately.  The message is enqueued and processed asynchronously on the
- * main event loop via an I/O async handle (libuv or io_uring), making this function thread-safe.
+ * main event loop via a libuv I/O async handle (io_uring-capable on Linux), making this function thread-safe.
  *
  * @param mq      The MQ instance.
  * @param topic   Target topic name.

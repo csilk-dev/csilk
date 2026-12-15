@@ -424,11 +424,9 @@ _csilk_client_write(csilk_client_t* client, const uint8_t* data, size_t len)
 /* --- Send data helpers --- */
 
 /* Backend-neutral in-flight write accounting: lengths are pushed on submit
- * and popped on completion via the per-client FIFO ring, so the accessor
- * below works identically on the libuv and io_uring backends.  If more than
+ * and popped on completion via the per-client FIFO ring.  If more than
  * CSILK_WQ_LEN_RING writes are in flight at once the ring overflows and the
- * counter is conservatively reset to 0 (drain may fire early, matching the
- * historical io_uring behavior). */
+ * counter is conservatively reset to 0 (drain may fire early). */
 static void
 _csilk_wq_push(csilk_client_t* client, size_t len)
 {
