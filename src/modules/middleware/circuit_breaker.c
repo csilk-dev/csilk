@@ -183,14 +183,36 @@ csilk_circuit_breaker_get_state(const csilk_circuit_breaker_t* cb)
     return atomic_load_explicit(&((csilk_circuit_breaker_t*)cb)->state, memory_order_acquire);
 }
 
-/* Weak aliases consumed by csilk_http's reverse_proxy_ext() breaker bridge
- * (avoids an upward link dependency from Web Core to csilk_middleware). */
+/* Weak bridges consumed by csilk_http's reverse_proxy_ext() breaker bridge
+ * (avoids an upward link dependency from Web Core to csilk_middleware).
+ * GCC/Clang get zero-cost symbol aliases; AppleClang/MSVC lack the alias
+ * attribute, so provide plain weak-definition wrappers instead.  The bridge
+ * null-check semantics are unchanged: the symbols exist only when
+ * csilk_middleware is linked. */
+#if defined(__APPLE__) || defined(_MSC_VER)
+__attribute__((weak)) void
+_csilk_cb_record_success(void* cb)
+{
+    csilk_circuit_breaker_record_success((csilk_circuit_breaker_t*)cb);
+}
+__attribute__((weak)) void
+_csilk_cb_record_failure(void* cb)
+{
+    csilk_circuit_breaker_record_failure((csilk_circuit_breaker_t*)cb);
+}
+__attribute__((weak)) int
+_csilk_cb_get_state(const void* cb)
+{
+    return csilk_circuit_breaker_get_state((const csilk_circuit_breaker_t*)cb);
+}
+#else
 void _csilk_cb_record_success(void* cb)
     __attribute__((weak, alias("csilk_circuit_breaker_record_success")));
 void _csilk_cb_record_failure(void* cb)
     __attribute__((weak, alias("csilk_circuit_breaker_record_failure")));
 int _csilk_cb_get_state(const void* cb)
     __attribute__((weak, alias("csilk_circuit_breaker_get_state")));
+#endif
 
 /**
  * @brief Free resources associated with a Circuit Breaker instance.
