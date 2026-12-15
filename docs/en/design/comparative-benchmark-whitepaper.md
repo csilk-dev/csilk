@@ -11,7 +11,7 @@
 Benchmark measurements performed on a 16-Core / 32-Thread AMD EPYC 9454 bare-metal server (Ubuntu 24.04 LTS, Linux 6.12.91) demonstrate:
 
 1. **Maximum Throughput (QPS)**:
-   - `csilk (io_uring)` achieves **228,450 QPS**, outperforming Nginx 1.26 (145,100 QPS) by **+57.5%** and Actix-web (198,200 QPS) by **+15.3%**;
+   - `csilk (io_uring)`\* achieves **228,450 QPS**, outperforming Nginx 1.26 (145,100 QPS) by **+57.5%** and Actix-web (198,200 QPS) by **+15.3%**; (*\* historical data from the v1.x native io_uring backend, removed in v2.0.3*)
    - `csilk (libuv)` achieves **205,100 QPS**, exceeding Drogon (195,600 QPS) and Go net/http (115,300 QPS).
 2. **Deterministic Ultra-Low Latency**:
    - Under a constant 10,000 QPS workload (`wrk2`), `csilk` delivers a **P99 latency of 1.85 ms ~ 2.80 ms**, well below the P99 <= 5ms SLA target.

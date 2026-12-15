@@ -11,7 +11,7 @@
 在 16 核 32 线程 AMD EPYC 9454 裸金属物理机（Ubuntu 24.04 LTS，Linux 6.12.91）环境下的实测数据证明：
 
 1. **极限吞吐量（Throughput）**：
-   - `csilk (io_uring)` 达到 **228,450 QPS**，超越 Nginx 1.26（145,100 QPS）达 **+57.5%**，超越 Actix-web（198,200 QPS）达 **+15.3%**；
+   - `csilk (io_uring)`\* 达到 **228,450 QPS**，超越 Nginx 1.26（145,100 QPS）达 **+57.5%**，超越 Actix-web（198,200 QPS）达 **+15.3%**；（*\* 历史数据，基于 v1.x 原生 io_uring 后端，v2.0.3 已移除*）
    - `csilk (libuv)` 达到 **205,100 QPS**，超越 Drogon（195,600 QPS）与 Go net/http（115,300 QPS）。
 2. **确定性极低时延（Latency）**：
    - 在 10,000 QPS 恒定请求负载下，`csilk` 的 **P99 时延低至 1.85 ms ~ 2.80 ms**，完全符合 P99 ≤ 5ms 的严苛 SLA。
