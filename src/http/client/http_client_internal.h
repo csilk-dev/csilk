@@ -19,6 +19,17 @@
 #define CSILK_HC_DEFAULT_MAX_IDLE 16u
 #define CSILK_HC_DEFAULT_IDLE_MS 30000u
 
+/* Weak-symbol bridge attribute for the csilk_http -> csilk_middleware
+ * circuit-breaker shims (_csilk_cb_*): AppleClang only honours weak
+ * undefined references spelled `weak_import` on darwin (plain `weak` is
+ * ignored on extern declarations there); GNU ld (Linux/MSYS2) and MSVC
+ * lld accept `weak`. */
+#if defined(__APPLE__)
+#define CSILK_CB_WEAK_REF __attribute__((weak_import))
+#else
+#define CSILK_CB_WEAK_REF __attribute__((weak))
+#endif
+
 typedef struct {
     int            is_https;
     char           host[256];
