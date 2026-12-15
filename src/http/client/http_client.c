@@ -939,10 +939,20 @@ _hc_upstream_healthy(csilk_http_client_t* client, const char* host, int port)
 
 /* Weak-symbol bridge to csilk_middleware's circuit breaker: avoids a hard
  * link dependency from csilk_http upward.  @p breaker must point to a
- * csilk_circuit_breaker_t created by csilk_circuit_breaker_new(). */
-extern void _csilk_cb_record_success(void* cb) __attribute__((weak));
-extern void _csilk_cb_record_failure(void* cb) __attribute__((weak));
-extern int  _csilk_cb_get_state(const void* cb) __attribute__((weak));
+ * csilk_circuit_breaker_t created by csilk_circuit_breaker_new().
+ *
+ * AppleClang requires `weak_import` for weak undefined references on
+ * darwin (a plain `weak` attribute is not honoured on extern declarations
+ * there, which made links without csilk_middleware fail with "symbol(s)
+ * not found"); GNU ld (Linux/MSYS2) and MSVC lld accept `weak`. */
+#if defined(__APPLE__)
+#define _CSILK_CB_WEAK_REF __attribute__((weak_import))
+#else
+#define _CSILK_CB_WEAK_REF __attribute__((weak))
+#endif
+extern void _csilk_cb_record_success(void* cb) _CSILK_CB_WEAK_REF;
+extern void _csilk_cb_record_failure(void* cb) _CSILK_CB_WEAK_REF;
+extern int  _csilk_cb_get_state(const void* cb) _CSILK_CB_WEAK_REF;
 
 static void
 _hc_breaker_record(void* breaker, int success)

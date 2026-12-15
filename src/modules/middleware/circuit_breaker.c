@@ -185,22 +185,26 @@ csilk_circuit_breaker_get_state(const csilk_circuit_breaker_t* cb)
 
 /* Weak bridges consumed by csilk_http's reverse_proxy_ext() breaker bridge
  * (avoids an upward link dependency from Web Core to csilk_middleware).
- * GCC/Clang get zero-cost symbol aliases; AppleClang/MSVC lack the alias
- * attribute, so provide plain weak-definition wrappers instead.  The bridge
- * null-check semantics are unchanged: the symbols exist only when
- * csilk_middleware is linked. */
-#if defined(__APPLE__) || defined(_MSC_VER)
-__attribute__((weak)) void
+ *
+ * GCC/Clang (GNU ld, MSYS2 mingw) get zero-cost weak symbol aliases.
+ * AppleClang cannot emit symbol aliases on darwin: provide plain strong
+ * definition wrappers instead — the *weakness* lives on the reference side
+ * (http_client.c uses weak_import there), so these wrappers only exist
+ * when csilk_middleware is linked, exactly like the alias form.
+ * MSVC ABI keeps the alias form (clang-cl emits it correctly and lld-link
+ * dedupes weak aliases, which a strong definition would not). */
+#if defined(__APPLE__)
+void
 _csilk_cb_record_success(void* cb)
 {
     csilk_circuit_breaker_record_success((csilk_circuit_breaker_t*)cb);
 }
-__attribute__((weak)) void
+void
 _csilk_cb_record_failure(void* cb)
 {
     csilk_circuit_breaker_record_failure((csilk_circuit_breaker_t*)cb);
 }
-__attribute__((weak)) int
+int
 _csilk_cb_get_state(const void* cb)
 {
     return csilk_circuit_breaker_get_state((const csilk_circuit_breaker_t*)cb);
