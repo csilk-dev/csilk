@@ -51,16 +51,25 @@ hex_to_int(char c)
  * of @p str.  Because escaping an invalid '%' expands one input byte into
  * three output bytes, the decoded output can reach up to 3 * strlen(str)
  * bytes.  All in-tree callers (csilk_split_url, csilk_parse_query,
- * http1_parse.c, h2_callbacks.c) therefore pre-allocate a buffer sized to
- * that 3x worst case (3 * input_len + 1) from the per-request arena, and
- * the decode itself performs NO heap allocation:
- *   - output <= input (every '%' is a valid %XX — the common case):
- *     forward in-place pass, the write cursor never overtakes the read
- *     cursor;
- *   - expanding input with the full 3x capacity: backward in-place pass,
- *     which keeps every write at or past the source byte being processed;
- *   - a heap temporary (truncating) is only used when an external caller
- *     under-allocates str_cap for an expanding input.
+ * http1_parse.c, h2_callbacks.c) pre-allocate a buffer sized to that 3x
+ * worst case (3 * input_len + 1) from the per-request arena, and the
+ * decode performs NO heap allocation for any input shape that fits that
+ * contract:
+ *   - no invalid '%' (the common case — URLs with %XX only): forward
+ *     in-place pass; at every prefix the bytes produced never exceed the
+ *     bytes consumed, so the write cursor can never overwrite unread
+ *     source;
+ *   - expanding input with NO valid %XX at all: backward in-place pass;
+ *     without %XX triples every source byte produces >= 1 output byte,
+ *     so when descending past source index i the write slots
+ *     [front_out(i) - k, front_out(i) - 1] all lie at or past i, never
+ *     clobbering the unread source [0..i-1];
+ *   - mixed input (valid %XX AND invalid '%'): decoded through the spare
+ *     tail of the caller's buffer (str + in_len .. str_cap), disjoint from
+ *     the input, then memmove'd back;
+ *   - a heap temporary (truncating) is only used when none of the above
+ *     fits, i.e. an external caller under-allocated str_cap for an
+ *     expanding mixed input.
  *
  * @param str     Null-terminated string to decode (modified in-place).
  * @param str_cap Capacity of the @p str buffer in bytes, including the NUL.
@@ -74,19 +83,20 @@ csilk_url_decode(char* str, size_t str_cap)
         return 0;
     }
 
-    /* Pass 1: measure the output length and flag expansion (an invalid '%'
-     * escapes to "%25"). */
+    /* Pass 1: measure the output length and classify the '%' population. */
     size_t      out_len = 0;
-    int         expanding = 0;
+    int         has_invalid = 0; /* at least one '%' not followed by 2 hex digits */
+    int         has_triple = 0;  /* at least one valid %XX sequence */
     const char* p = str;
     while (*p) {
         if (*p == '%' && isxdigit((unsigned char)p[1]) && isxdigit((unsigned char)p[2]) &&
             hex_to_int(p[1]) >= 0 && hex_to_int(p[2]) >= 0) {
             out_len++;
+            has_triple = 1;
             p += 3;
         } else if (*p == '%') {
             out_len += 3; /* invalid '%' → "%25" (3 bytes) */
-            expanding = 1;
+            has_invalid = 1;
             p++;
         } else {
             out_len++;
@@ -95,15 +105,16 @@ csilk_url_decode(char* str, size_t str_cap)
     }
     size_t in_len = p - str;
 
-    if (!expanding) {
-        /* No expanding byte: every input byte produces at most one output
-         * byte (a valid %XX consumes 3 and produces 1), so the write cursor
-         * never overtakes the read cursor — one forward in-place pass is
-         * safe.  out_len <= in_len and the buffer holds the input itself,
-         * so out_len + 1 fits in str_cap.  Zero heap. */
+    if (!has_invalid) {
+        /* No invalid '%': every input byte produces at most one output
+         * byte (a valid %XX consumes 3, produces 1), so at every prefix
+         * produced <= consumed and the forward write cursor can never
+         * overwrite unread source.  out_len <= in_len, so the result
+         * fits wherever the input did; if str_cap declares less room,
+         * honour the documented truncation semantics.  Zero heap. */
         char* src = str;
         char* dst = str;
-        while (*src) {
+        while (*src && (size_t)(dst - str) < str_cap - 1) {
             if (*src == '%' && isxdigit((unsigned char)src[1]) && isxdigit((unsigned char)src[2]) &&
                 hex_to_int(src[1]) >= 0 && hex_to_int(src[2]) >= 0) {
                 *dst++ = (char)((hex_to_int(src[1]) << 4) | hex_to_int(src[2]));
@@ -121,44 +132,32 @@ csilk_url_decode(char* str, size_t str_cap)
         return out_len;
     }
 
-    if (out_len + 1 <= str_cap) {
-        /* Expanding input with the full 3x capacity (every in-tree caller
-         * pre-allocates 3*in_len+1 on the request arena): decode backwards
-         * so the write cursor stays strictly ahead of all unread source.
-         * Safety: when processing source index i (descending), the unread
-         * source is str[0..i-1] (or str[0..i-3] for a %XX triple ending
-         * at i), while the write slots for that byte start at
-         * front_out(i) - k with front_out(i) the output count of
-         * source[0..i]: front_out(i) >= i+3 for an invalid '%' (k = 3),
-         * front_out(i) >= i+1 for plain/'+' (k = 1), and front_out(i) >=
-         * i-1+1 for a %XX triple (k = 1, unread ends at i-3) — each lower
-         * slot is therefore >= the last unread index.  Zero heap. */
+    if (!has_triple && out_len + 1 <= str_cap) {
+        /* Expanding input whose every '%' is invalid: no %XX triple
+         * shrinks the source, so each source byte produces >= 1 output
+         * byte and the backward pass is safe: when descending past
+         * source index i (the unread source is [0..i-1]), the write
+         * slots for that byte are [front_out(i) - k, front_out(i) - 1]
+         * with front_out(i) the output count of source[0..i]; for an
+         * invalid '%' (k = 3) front_out(i) >= i + 3, for plain/'+' (k =
+         * 1) front_out(i) >= i + 1 — each slot therefore lies at or past
+         * i and never clobbers unread source.  out_len + 1 <= str_cap
+         * bounds the whole write.  Zero heap. */
         char*       d = str + out_len - 1;
         const char* s = str + in_len;
         while (s > str) {
-            const char* q = s - 1; /* current source byte (last of a %XX triple) */
-            if (q >= str + 2 && q[-2] == '%' && isxdigit((unsigned char)q[-1]) &&
-                isxdigit((unsigned char)q[0]) && hex_to_int(q[-1]) >= 0 && hex_to_int(q[0]) >= 0) {
-                *d-- = (char)((hex_to_int(q[-1]) << 4) | hex_to_int(q[0]));
-                s = q - 2;
-            } else if (*q == '+') {
+            const char* q = s - 1; /* current source byte */
+            if (*q == '+') {
                 *d-- = ' ';
                 s = q;
             } else if (*q == '%') {
-                /* Invalid '%' → "%25".  All three writes stay inside
-                 * [str, str + out_len - 1] because the total number of
-                 * output bytes written over the whole backward pass equals
-                 * out_len exactly (pass 1 and this pass classify each
-                 * source byte identically), so d never drops below str.
-                 * clang-analyzer (security.ArrayBound) cannot correlate the
-                 * write count with the pass-1 measurement and reports a
-                 * false "out of bound access" here. */
+                /* Invalid '%' → "%25" (3 output bytes). */
                 *d-- = '5'; // NOLINT(clang-analyzer-security.ArrayBound)
                 *d-- = '2'; // NOLINT(clang-analyzer-security.ArrayBound)
                 *d-- = '%'; // NOLINT(clang-analyzer-security.ArrayBound)
                 s = q;
             } else {
-                *d-- = *q;
+                *d-- = *q;  // NOLINT(clang-analyzer-security.ArrayBound)
                 s = q;
             }
         }
@@ -166,8 +165,47 @@ csilk_url_decode(char* str, size_t str_cap)
         return out_len;
     }
 
+    if (str_cap >= in_len + 1 && (size_t)(str_cap - in_len) >= out_len + 1) {
+        /* Mixed input (valid %XX AND invalid '%') with enough spare room
+         * at the tail of the caller's buffer: decode forward into the
+         * unused tail [str + in_len .. str_cap) — disjoint from the intact
+         * input [str .. str + in_len) — then move the result to the
+         * front.  str_cap >= in_len + 1 is the precondition that keeps the
+         * subtraction below from underflowing when the caller under-
+         * declares str_cap (falls through to the truncating malloc path
+         * instead).  Zero heap. */
+        char* src = str;
+        char* dst = str + in_len;
+        /* The scratch region starts exactly where the input NUL sits
+         * ([in_len]), so the first decode write overwrites that NUL —
+         * the loop must be bounded by in_len, never by the (destroyed)
+         * NUL sentinel. */
+        while (src < str + in_len) {
+            if (*src == '%' && isxdigit((unsigned char)src[1]) && isxdigit((unsigned char)src[2]) &&
+                hex_to_int(src[1]) >= 0 && hex_to_int(src[2]) >= 0) {
+                *dst++ = (char)((hex_to_int(src[1]) << 4) | hex_to_int(src[2]));
+                src += 3;
+                continue;
+            }
+            if (*src == '+') {
+                *dst++ = ' ';
+            } else if (*src == '%') {
+                *dst++ = '%';
+                *dst++ = '2';
+                *dst++ = '5';
+            } else {
+                *dst++ = *src;
+            }
+            src++;
+        }
+        *dst = '\0';
+        memmove(str, str + in_len, out_len + 1);
+        return out_len;
+    }
+
     /* The caller under-allocated for expanding output (str_cap < out_len +
-     * 1): keep the legacy truncating behaviour via a temporary buffer. */
+     * 1, or no tail scratch room): keep the legacy truncating behaviour
+     * via a temporary buffer. */
     size_t tmp_cap = in_len * 3 + 1;
     char*  tmp = malloc(tmp_cap);
     if (!tmp) {
