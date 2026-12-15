@@ -140,6 +140,58 @@ test_special_chars()
     printf("test_special_chars passed\n");
 }
 
+void
+test_expanding_mixed_backward()
+{
+    /* Expanding input (invalid '%') mixed with valid %XX and '+':
+     * "a%b%20+" -> "a" + "%25" + "b" + " " + " " = "a%25b  " (7 bytes).
+     * out_len == in_len but the input expands, so this exercises the
+     * zero-heap backward in-place pass (3x buffer, no malloc). */
+    char buf[25];
+    strcpy(buf, "a%b%20+");
+    size_t len = csilk_url_decode(buf, sizeof(buf));
+    assert(len == 7);
+    assert(strcmp(buf, "a%25b  ") == 0);
+    printf("test_expanding_mixed_backward passed\n");
+    fflush(stdout);
+}
+
+void
+test_expanding_run_backward()
+{
+    /* 40 invalid '%': worst-case 3x expansion, all inside one backward
+     * pass.  Buffer is exactly 3*in_len+1 as every in-tree caller
+     * allocates. */
+    size_t in_len = 40;
+    char   buf[in_len * 3 + 1];
+    memset(buf, '%', in_len);
+    buf[in_len] = '\0';
+    size_t len = csilk_url_decode(buf, in_len * 3 + 1);
+    assert(len == in_len * 3);
+    assert(buf[0] == '%' && buf[1] == '2' && buf[2] == '5');
+    assert(buf[len - 1] == '5' && buf[len] == '\0');
+    size_t i;
+    for (i = 0; i < len; i += 3) {
+        assert(buf[i] == '%' && buf[i + 1] == '2' && buf[i + 2] == '5');
+    }
+    printf("test_expanding_run_backward passed\n");
+    fflush(stdout);
+}
+
+void
+test_truncated_fallback()
+{
+    /* Under-allocated str_cap for expanding input: legacy truncating
+     * semantics — copy min(out_len + 1, cap) bytes, NUL-terminate, and
+     * return the full (untruncated) decoded length. */
+    char   buf[4] = "%%";
+    size_t len = csilk_url_decode(buf, sizeof(buf));
+    assert(len == 6);                /* full decoded length "%25%25" */
+    assert(strcmp(buf, "%25") == 0); /* truncated to cap - 1 */
+    printf("test_truncated_fallback passed\n");
+    fflush(stdout);
+}
+
 int
 main()
 {
@@ -155,6 +207,9 @@ main()
     test_percent_only();
     test_percent_one_char();
     test_special_chars();
+    test_expanding_mixed_backward();
+    test_expanding_run_backward();
+    test_truncated_fallback();
     printf("test_url_decode: ALL PASSED\n");
     return 0;
 }

@@ -51,11 +51,21 @@ hex_to_int(char c)
  * of @p str.  Because escaping an invalid '%' expands one input byte into
  * three output bytes, the decoded output can reach up to 3 * strlen(str)
  * bytes.  All in-tree callers (csilk_split_url, csilk_parse_query,
- * http1_parse.c) therefore allocate a buffer sized to that 3x worst case
- * (3 * input_len + 1) so the in-place decode never overflows.
+ * http1_parse.c, h2_callbacks.c) therefore pre-allocate a buffer sized to
+ * that 3x worst case (3 * input_len + 1) from the per-request arena, and
+ * the decode itself performs NO heap allocation:
+ *   - output <= input (every '%' is a valid %XX — the common case):
+ *     forward in-place pass, the write cursor never overtakes the read
+ *     cursor;
+ *   - expanding input with the full 3x capacity: backward in-place pass,
+ *     which keeps every write at or past the source byte being processed;
+ *   - a heap temporary (truncating) is only used when an external caller
+ *     under-allocates str_cap for an expanding input.
  *
- * @param str Null-terminated string to decode (modified in-place).
- * @return The length of the decoded string.
+ * @param str     Null-terminated string to decode (modified in-place).
+ * @param str_cap Capacity of the @p str buffer in bytes, including the NUL.
+ * @return The length of the decoded string (before truncation, i.e. may
+ *         exceed str_cap - 1 if the output was truncated).
  */
 size_t
 csilk_url_decode(char* str, size_t str_cap)
@@ -64,44 +74,42 @@ csilk_url_decode(char* str, size_t str_cap)
         return 0;
     }
 
-    /* Two-pass in-place decode.
-     *
-     * Pass 1: measure the output length.  If the output fits within the
-     * input length, a forward in-place decode is safe (dst ≤ src always).
-     * If the output is longer, we use a malloc'd temporary buffer to avoid
-     * overwriting unread source. */
+    /* Pass 1: measure the output length and flag expansion (an invalid '%'
+     * escapes to "%25"). */
     size_t      out_len = 0;
+    int         expanding = 0;
     const char* p = str;
     while (*p) {
-        if (*p == '%' && isxdigit((unsigned char)p[1]) && isxdigit((unsigned char)p[2])) {
-            int hi = hex_to_int(p[1]);
-            int lo = hex_to_int(p[2]);
-            if (hi >= 0 && lo >= 0) {
-                out_len++;
-                p += 3;
-                continue;
-            }
-        }
-        if (*p == '%') {
+        if (*p == '%' && isxdigit((unsigned char)p[1]) && isxdigit((unsigned char)p[2]) &&
+            hex_to_int(p[1]) >= 0 && hex_to_int(p[2]) >= 0) {
+            out_len++;
+            p += 3;
+        } else if (*p == '%') {
             out_len += 3; /* invalid '%' → "%25" (3 bytes) */
+            expanding = 1;
             p++;
-            continue;
+        } else {
+            out_len++;
+            p++;
         }
-        out_len++;
-        p++;
     }
     size_t in_len = p - str;
 
-    /* Use a heap buffer whenever the input contains '%' characters.
-     * This avoids the in-place overwrite problem entirely.  The overhead
-     * is one malloc+free per call, which is acceptable for URL decoding. */
-    int has_percent = (int)(memchr(str, '%', in_len) != NULL);
-
-    if (!has_percent) {
-        /* No '%' in input: pure in-place, no expansion possible. */
+    if (!expanding) {
+        /* No expanding byte: every input byte produces at most one output
+         * byte (a valid %XX consumes 3 and produces 1), so the write cursor
+         * never overtakes the read cursor — one forward in-place pass is
+         * safe.  out_len <= in_len and the buffer holds the input itself,
+         * so out_len + 1 fits in str_cap.  Zero heap. */
         char* src = str;
         char* dst = str;
         while (*src) {
+            if (*src == '%' && isxdigit((unsigned char)src[1]) && isxdigit((unsigned char)src[2]) &&
+                hex_to_int(src[1]) >= 0 && hex_to_int(src[2]) >= 0) {
+                *dst++ = (char)((hex_to_int(src[1]) << 4) | hex_to_int(src[2]));
+                src += 3;
+                continue;
+            }
             if (*src == '+') {
                 *dst++ = ' ';
             } else {
@@ -113,37 +121,66 @@ csilk_url_decode(char* str, size_t str_cap)
         return out_len;
     }
 
-    /* Input contains '%': use a heap buffer to safely handle both valid
-     * %XX (1 byte) and invalid % (3 bytes "%25") expansions.  The buffer is
-     * sized to the absolute worst case, 3 * in_len + 1 (every input byte can
-     * expand to 3 bytes), which is provably >= the decoded output length.
-     * Sizing from in_len (rather than the measured out_len) keeps the
-     * capacity relationship transparent to static analysis. */
+    if (out_len + 1 <= str_cap) {
+        /* Expanding input with the full 3x capacity (every in-tree caller
+         * pre-allocates 3*in_len+1 on the request arena): decode backwards
+         * so the write cursor stays strictly ahead of all unread source.
+         * Safety: when processing source index i (descending), the unread
+         * source is str[0..i-1] (or str[0..i-3] for a %XX triple ending
+         * at i), while the write slots for that byte start at
+         * front_out(i) - k with front_out(i) the output count of
+         * source[0..i]: front_out(i) >= i+3 for an invalid '%' (k = 3),
+         * front_out(i) >= i+1 for plain/'+' (k = 1), and front_out(i) >=
+         * i-1+1 for a %XX triple (k = 1, unread ends at i-3) — each lower
+         * slot is therefore >= the last unread index.  Zero heap. */
+        char*       d = str + out_len - 1;
+        const char* s = str + in_len;
+        while (s > str) {
+            const char* q = s - 1; /* current source byte (last of a %XX triple) */
+            if (q >= str + 2 && q[-2] == '%' && isxdigit((unsigned char)q[-1]) &&
+                isxdigit((unsigned char)q[0]) && hex_to_int(q[-1]) >= 0 && hex_to_int(q[0]) >= 0) {
+                *d-- = (char)((hex_to_int(q[-1]) << 4) | hex_to_int(q[0]));
+                s = q - 2;
+            } else if (*q == '+') {
+                *d-- = ' ';
+                s = q;
+            } else if (*q == '%') {
+                *d-- = '5';
+                *d-- = '2';
+                *d-- = '%';
+                s = q;
+            } else {
+                *d-- = *q;
+                s = q;
+            }
+        }
+        str[out_len] = '\0';
+        return out_len;
+    }
+
+    /* The caller under-allocated for expanding output (str_cap < out_len +
+     * 1): keep the legacy truncating behaviour via a temporary buffer. */
     size_t tmp_cap = in_len * 3 + 1;
     char*  tmp = malloc(tmp_cap);
     if (!tmp) {
-        /* Fallback: leave the string unchanged (safe, no crash). */
+        /* OOM: leave the string unchanged (safe, no crash). */
         return in_len;
     }
     char* src = str;
     char* dst = tmp;
     while (*src) {
-        if (*src == '%' && isxdigit((unsigned char)src[1]) && isxdigit((unsigned char)src[2])) {
-            int hi = hex_to_int(src[1]);
-            int lo = hex_to_int(src[2]);
-            if (hi >= 0 && lo >= 0) {
-                *dst++ = (char)((hi << 4) | lo);
-                src += 3;
-                continue;
-            }
-        } else if (*src == '+') {
+        if (*src == '%' && isxdigit((unsigned char)src[1]) && isxdigit((unsigned char)src[2]) &&
+            hex_to_int(src[1]) >= 0 && hex_to_int(src[2]) >= 0) {
+            *dst++ = (char)((hex_to_int(src[1]) << 4) | hex_to_int(src[2]));
+            src += 3;
+            continue;
+        }
+        if (*src == '+') {
             *dst++ = ' ';
         } else if (*src == '%') {
             *dst++ = '%';
             *dst++ = '2';
             *dst++ = '5';
-            src++;
-            continue;
         } else {
             *dst++ = *src;
         }

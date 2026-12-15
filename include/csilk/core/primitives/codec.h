@@ -59,6 +59,13 @@ int csilk_base64url_decode(const char* src, uint8_t* out, size_t out_cap);
  * can be longer than the input; @p str_cap bounds the write to prevent any
  * overflow (truncating the decoded result if it would exceed str_cap).
  *
+ * @note Heap-allocation-free for all in-tree callers: they pre-allocate
+ *       3 * input_len + 1 bytes on the per-request arena, which covers the
+ *       worst-case expanding output, so both the forward (non-expanding)
+ *       and backward (expanding) in-place passes need no temporary buffer.
+ *       A heap fallback is only used when str_cap is too small for an
+ *       expanding input (external callers only).
+ *
  * @param str    NUL-terminated percent-encoded string (modified in-place).
  * @param str_cap Capacity of the @p str buffer in bytes, including the NUL.
  * @return The length of the decoded string written (before truncation, i.e.
