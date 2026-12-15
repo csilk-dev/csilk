@@ -45,6 +45,9 @@ extern "C" {
 /** @brief Standard capability key published by csilk_middleware (csilk_jwt_jwks_ops_t). */
 #define CSILK_CAP_JWT_JWKS_OPS "csilk.jwt.jwks_ops"
 
+/** @brief Standard capability key published by csilk_middleware (csilk_cb_bridge_ops_t). */
+#define CSILK_CAP_CB_BRIDGE_OPS "csilk.circuit_breaker.bridge_ops"
+
 /** @brief Standard capability key published by csilk_runtime (csilk_config_reload_ops_t). */
 #define CSILK_CAP_CONFIG_RELOAD_OPS "csilk.config.reload_ops"
 
@@ -260,6 +263,26 @@ typedef struct {
     csilk_json_t* (*verify_token)(csilk_jwks_store_t* store, csilk_ctx_t* c, const char* token);
     size_t (*key_count)(const csilk_jwks_store_t* store);
 } csilk_jwt_jwks_ops_t;
+#endif
+
+#ifndef CSILK_CB_BRIDGE_OPS_DEFINED
+#define CSILK_CB_BRIDGE_OPS_DEFINED
+/**
+ * @brief Circuit-breaker bridge operations table registered via
+ *        CSILK_CAP_CB_BRIDGE_OPS by csilk_middleware.
+ *
+ * Consumed by csilk_http's reverse_proxy_ext() breaker bridge. Using the
+ * plugin capability SPI (instead of weak/alias symbols) keeps csilk_http
+ * free of any link-time dependency on csilk_middleware on every toolchain:
+ * when csilk_middleware is not linked, the capability lookup returns NULL
+ * and the bridge stays disabled. @p breaker pointers are
+ * csilk_circuit_breaker_t handles created by csilk_circuit_breaker_new().
+ */
+typedef struct {
+    void (*record_success)(void* breaker);
+    void (*record_failure)(void* breaker);
+    int (*get_state)(const void* breaker);
+} csilk_cb_bridge_ops_t;
 #endif
 
 #ifndef CSILK_CONFIG_RELOAD_OPS_DEFINED

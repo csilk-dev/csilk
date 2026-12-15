@@ -183,39 +183,38 @@ csilk_circuit_breaker_get_state(const csilk_circuit_breaker_t* cb)
     return atomic_load_explicit(&((csilk_circuit_breaker_t*)cb)->state, memory_order_acquire);
 }
 
-/* Weak bridges consumed by csilk_http's reverse_proxy_ext() breaker bridge
- * (avoids an upward link dependency from Web Core to csilk_middleware).
- *
- * GCC/Clang (GNU ld, MSYS2 mingw) get zero-cost weak symbol aliases.
- * AppleClang cannot emit symbol aliases on darwin: provide plain strong
- * definition wrappers instead — the *weakness* lives on the reference side
- * (http_client.c uses weak_import there), so these wrappers only exist
- * when csilk_middleware is linked, exactly like the alias form.
- * MSVC ABI keeps the alias form (clang-cl emits it correctly and lld-link
- * dedupes weak aliases, which a strong definition would not). */
-#if defined(__APPLE__)
-void
-_csilk_cb_record_success(void* cb)
+/* Breaker bridge: csilk_http's reverse_proxy_ext() consumes this table via
+ * the plugin capability SPI instead of weak/alias symbols, which behave
+ * differently across GNU ld, AppleClang, and MSVC (duplicate-symbol and
+ * undefined-symbol link failures). The capability keeps csilk_http free of
+ * any link-time dependency on csilk_middleware on every toolchain; when
+ * csilk_middleware is absent the lookup returns NULL and the bridge stays
+ * disabled. */
+static const csilk_cb_bridge_ops_t g_cb_bridge_ops = {
+    .record_success = (void (*)(void*))csilk_circuit_breaker_record_success,
+    .record_failure = (void (*)(void*))csilk_circuit_breaker_record_failure,
+    .get_state = (int (*)(const void*))csilk_circuit_breaker_get_state,
+};
+static csilk_once_t g_cb_bridge_once = CSILK_ONCE_INIT;
+
+static void
+_csilk_cb_bridge_register_once(void)
 {
-    csilk_circuit_breaker_record_success((csilk_circuit_breaker_t*)cb);
+    (void)csilk_plugin_register_capability(CSILK_CAP_CB_BRIDGE_OPS, &g_cb_bridge_ops);
 }
-void
-_csilk_cb_record_failure(void* cb)
+
+static void
+_csilk_cb_bridge_ensure_registered(void)
 {
-    csilk_circuit_breaker_record_failure((csilk_circuit_breaker_t*)cb);
+    csilk_once(&g_cb_bridge_once, _csilk_cb_bridge_register_once);
 }
-int
-_csilk_cb_get_state(const void* cb)
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((constructor(150))) static void
+_csilk_cb_bridge_ctor(void)
 {
-    return csilk_circuit_breaker_get_state((const csilk_circuit_breaker_t*)cb);
+    _csilk_cb_bridge_ensure_registered();
 }
-#else
-void _csilk_cb_record_success(void* cb)
-    __attribute__((weak, alias("csilk_circuit_breaker_record_success")));
-void _csilk_cb_record_failure(void* cb)
-    __attribute__((weak, alias("csilk_circuit_breaker_record_failure")));
-int _csilk_cb_get_state(const void* cb)
-    __attribute__((weak, alias("csilk_circuit_breaker_get_state")));
 #endif
 
 /**

@@ -937,37 +937,34 @@ _hc_upstream_healthy(csilk_http_client_t* client, const char* host, int port)
     return healthy;
 }
 
-/* Weak-symbol bridge to csilk_middleware's circuit breaker: avoids a hard
- * link dependency from csilk_http upward.  @p breaker must point to a
- * csilk_circuit_breaker_t created by csilk_circuit_breaker_new(). */
-extern void _csilk_cb_record_success(void* cb) CSILK_CB_WEAK_REF;
-extern void _csilk_cb_record_failure(void* cb) CSILK_CB_WEAK_REF;
-extern int  _csilk_cb_get_state(const void* cb) CSILK_CB_WEAK_REF;
-
+/* Breaker bridge: csilk_middleware publishes the circuit-breaker ops via
+ * the plugin capability SPI (CSILK_CAP_CB_BRIDGE_OPS). Weak/alias symbols
+ * are not portable across GNU ld/AppleClang/MSVC, so the dynamic lookup
+ * disables the bridge (no link-time dependency) when csilk_middleware is absent. */
 static void
 _hc_breaker_record(void* breaker, int success)
 {
-    if (!breaker) {
+    const csilk_cb_bridge_ops_t* ops =
+        (const csilk_cb_bridge_ops_t*)csilk_plugin_get_capability(CSILK_CAP_CB_BRIDGE_OPS);
+    if (!breaker || !ops) {
         return;
     }
     if (success) {
-        if (&_csilk_cb_record_success) {
-            _csilk_cb_record_success(breaker);
-        }
+        ops->record_success(breaker);
     } else {
-        if (&_csilk_cb_record_failure) {
-            _csilk_cb_record_failure(breaker);
-        }
+        ops->record_failure(breaker);
     }
 }
 
 static int
 _hc_breaker_open(void* breaker)
 {
-    if (!breaker || !(&_csilk_cb_get_state)) {
+    const csilk_cb_bridge_ops_t* ops =
+        (const csilk_cb_bridge_ops_t*)csilk_plugin_get_capability(CSILK_CAP_CB_BRIDGE_OPS);
+    if (!breaker || !ops || !ops->get_state) {
         return 0;
     }
-    return _csilk_cb_get_state(breaker) == 1; /* OPEN */
+    return ops->get_state(breaker) == 1; /* OPEN */
 }
 
 static int
