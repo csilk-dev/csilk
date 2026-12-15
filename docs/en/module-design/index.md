@@ -6,7 +6,7 @@ Deep-dive architectural documentation for each core subsystem of csilk.
 
 | Document | Focus |
 |----------|-------|
-| [Server Core](server.md) | libuv (default) / io_uring (optional, Linux-only) event loop, TLS/ALPN, HTTP/2, worker pool, graceful shutdown |
+| [Server Core](server.md) | libuv event loop (io_uring-capable via `UV_USE_IO_URING=1` on Linux), TLS/ALPN, HTTP/2, worker pool, graceful shutdown |
 | [Router](router.md) | Segment-based prefix trie, SIMD-accelerated matching, param extraction |
 
 | [Context](context.md) | Request/response lifecycle, opaque API, deferred cleanup |
@@ -54,7 +54,7 @@ Deep-dive architectural documentation for each core subsystem of csilk.
 
 | Document | Focus |
 |----------|-------|
-| [io_uring Backend](io-uring.md) | Linux native async I/O, ring management, op context pool, thread pool integration |
+| [io_uring Backend](io-uring.md) | *Legacy (backend removed in v2.0.3)* — historical doc; current behavior: libuv with optional io_uring delegation |
 | [RCU Hot Reload](rcu-hot-reload.md) | Read-Copy-Update mechanism, epoch tracking, memory reclamation |
 | [Connection Management](connection-management.md) | TCP lifecycle, connection pool, backpressure control |
 | [HTTP/2 Stack](http2-stack.md) | nghttp2 integration, stream management, flow control, server push |

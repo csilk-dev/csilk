@@ -4,7 +4,7 @@
 
 > Date: 2026-06-05 | Version: 0.5.2 | Status: **Implemented (Unified single-track csilk_io abstraction)**
 
-> **Update (2026-08)**: A pure cross-backend I/O abstraction (`csilk_io_*`, `csilk_thread_*`, `csilk_barrier_*`) is implemented in `<csilk/core/sys_io.h>` and `<csilk/core/sync.h>`. The unified server core (`src/core/server/`) drives both `libuv` (default) and native `io_uring` (`(removed)`, `uring_thread_pool.c`, `uring_fs.c`) without duplicate server state machines. Build with `-DCSILK_USE_URING=ON` (Linux-only). For current usage, see the [build guide](../contributing/how-to-build.md) and [architecture whitepaper](../architecture.md).
+> **Update (2026-08)**: A pure cross-backend I/O abstraction (`csilk_io_*`, `csilk_thread_*`, `csilk_barrier_*`) is implemented in `<csilk/core/sys_io.h>` and `<csilk/core/sync.h>`. The unified server core drives the single `libuv` backend (io_uring delegation available at runtime via `UV_USE_IO_URING=1` on Linux). For current usage, see the [build guide](../contributing/how-to-build.md) and [architecture whitepaper](../architecture.md).
 
 
 ## 1. Problem Statement

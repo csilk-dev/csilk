@@ -1,3 +1,11 @@
+# Migrated: io_uring as a libuv runtime option
+
+> Since v2.0.3, csilk no longer ships a native io_uring backend. Set the **`UV_USE_IO_URING=1`** environment variable at runtime (Linux only) to let libuv delegate I/O to io_uring; libuv uniformly wraps epoll/kqueue/io_uring behind the unchanged `csilk_io_*` abstraction.
+
+> The original document content below is retained for historical reference.
+
+---
+
 # io_uring Backend Deep Dive
 
 > **Version**: 2.0.3 | **Last updated**: 2026-12-10
