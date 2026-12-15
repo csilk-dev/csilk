@@ -2,7 +2,7 @@
 
 > **版本**: 2.0.3 | **最后更新**: 2026-12-10
 
-csilk 的 Server Core 是框架的基石——基于统一跨后端 I/O 抽象层（`csilk_io_*`）管理 libuv（默认）或 io_uring（可选）事件循环、TCP 监听、多 worker 连接池、TLS/SSL 握手、HTTP/2 ALPN 协商、钩子系统、流式背压以及优雅关闭。所有的连接 I/O、HTTP 解析和请求分发都在此之上构建。单 worker 模式实测可达 ~50K QPS (P99 ≤ 5ms) 于 4 核 CPU；多 worker 模式线性扩展至 ~200K QPS (16 核, P99 ≤ 8ms)。
+csilk 的 Server Core 是框架的基石——基于统一 I/O 抽象层（`csilk_io_*`，libuv 单轨后端；Linux 可经 `UV_USE_IO_URING=1` 委托 io_uring）管理事件循环、TCP 监听、多 worker 连接池、TLS/SSL 握手、HTTP/2 ALPN 协商、钩子系统、流式背压以及优雅关闭。所有的连接 I/O、HTTP 解析和请求分发都在此之上构建。单 worker 模式实测可达 ~50K QPS (P99 ≤ 5ms) 于 4 核 CPU；多 worker 模式线性扩展至 ~200K QPS (16 核, P99 ≤ 8ms)。
 
 ---
 
@@ -33,7 +33,7 @@ csilk 的 Server Core 是框架的基石——基于统一跨后端 I/O 抽象�
 }}%%
 graph TB
     subgraph server_t["fa:fa-server csilk_server_t"]
-        LOOP["fa:fa-sync-alt csilk_io_loop_t* loop<br/>抽象事件循环 (libuv / io_uring)"]
+        LOOP["fa:fa-sync-alt csilk_io_loop_t* loop<br/>抽象事件循环 (libuv)"]
         SRVH["fa:fa-plug csilk_io_tcp_t server_handle<br/>监听套接字"]
         SIG["fa:fa-bell csilk_io_signal_t sig_handle<br/>SIGINT 处理"]
         ASYNC["fa:fa-bolt csilk_io_async_t async_handle<br/>跨线程唤醒句柄"]
@@ -73,7 +73,7 @@ graph TB
 
 | 字段 | 类型 | 作用 |
 |------|------|------|
-| `loop` | `csilk_io_loop_t*` | 抽象事件循环实例（libuv / io_uring） |
+| `loop` | `csilk_io_loop_t*` | 抽象事件循环实例（libuv） |
 | `server_handle` | `csilk_io_tcp_t` | TCP 监听套接字 |
 | `sig_handle` | `csilk_io_signal_t` | SIGINT 信号处理 |
 | `async_handle` | `csilk_io_async_t` | 跨线程唤醒句柄 |
@@ -302,7 +302,7 @@ flowchart LR
 struct csilk_client_s {
     uint8_t generation;
     csilk_conn_state_t state;     // 连接生命周期状态机
-    csilk_io_tcp_t handle;        // 抽象 TCP 流句柄 (libuv / io_uring)
+    csilk_io_tcp_t handle;        // 抽象 TCP 流句柄 (libuv)
     csilk_io_timer_t timer;       // 空闲 (keep-alive) 定时器
     csilk_io_timer_t read_timer;  // 读取超时定时器
     csilk_io_timer_t write_timer; // 写入超时定时器
@@ -705,5 +705,5 @@ typedef struct {
 | `src/http/h2/h2_session.c` | HTTP/2 会话、nghttp2 回调、流管理、服务器推送 |
 | `src/runtime/config/hooks.c` | 生命周期钩子注册与触发 |
 | `src/base/arena.c` | Arena 分配器（连接级 bump 分配器与多级 TLS 缓存） |
-| `(removed)` | io_uring 后端统一 I/O 驱动实现 |
+| `src/runtime/uring/*` | ~~io_uring 后端统一 I/O 驱动实现~~（v2.0.3 移除，commit `64b01e99`） |
 

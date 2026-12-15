@@ -1073,11 +1073,6 @@ csilk/
 │   │   │   └── srv_internal.h     # 内部服务器类型
 │   │   ├── test_utils.c           # 测试 OOM 实用工具
 │   │   └── (io_uring 由 libuv 通过 UV_USE_IO_URING=1 提供，无独立目录)
-│   │       ├── uring_server.c
-│   │       ├── uring_connection.c
-│   │       ├── uring_thread_pool.c
-│   │       ├── uring_internal.h
-│   │       └── uv_stubs.c
 │   ├── crypto/                    # 加密原语与算法
 │   │   ├── base64.c               # Base64/Base64URL 编码/解码
 │   │   ├── sha1.c                 # SHA-1 哈希（WebSocket 握手）

@@ -1,5 +1,7 @@
 # Csilk (`csilk`) 代码库全景架构与模块独立深度剖析白皮书
 
+> **历史快照提示**：本报告早于 v2.0.3。其中描述原生 io_uring 后端（`src/runtime/uring/*`、`CSILK_USE_URING=ON`、SQPOLL、`csilk::io` 双后端 target）的章节均已失效——该后端已在 `64b01e99` 移除，I/O 现为 libuv 单轨（Linux 下可经 `UV_USE_IO_URING=1` 运行时委托 io_uring）。本报告仅作历史参考，非当前架构描述。
+
 - **版本**：v0.5.2
 - **日期**：2026-08-24
 - **目标工程**：Csilk (`csilk`) — 高性能 C 语言异步 Web 服务与智能体运行时

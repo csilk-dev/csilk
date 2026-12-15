@@ -345,9 +345,11 @@ When requests offload work to worker threads, timers, message queues, or externa
 
 ### 2.7 Segment-Based Prefix Trie Routing
 Segment-based prefix trie routing with O(path_length) matching, support for static, parameterized, and wildcard routes. Path segments delimited by `/` are evaluated with SIMD vector scanning, achieving ~50ns per route lookup on AVX2 (x86_64) and ~80ns on ARM NEON. Routes **MUST** be registered before server start; the router is read-only during request processing (lock-free reads). Wildcard routes **SHOULD** be placed last in the registration order to ensure static routes take priority.
-### 2.8 Explicit Async I/O Operation Model
+### 2.8 Explicit Async I/O Operation Model (legacy)
 
-To improve ownership safety and lifetime guarantees, csilk introduces an explicit async I/O operation model in `include/csilk/core/sys_io.h`. This model applies first to the io_uring backend and is designed for gradual adoption across all I/O paths.
+> **Note (v2.0.3+)**: The explicit op model below was removed in `64b01e99` along with the native io_uring backend; `csilk_io_*` is now the single-track libuv abstraction (`include/csilk/core/sys_io_backend.h`). Kept for historical reference.
+
+To improve ownership safety and lifetime guarantees, csilk introduced an explicit async I/O operation model in `include/csilk/core/sys_io.h`.
 
 | Concept | Type / API | Purpose |
 |---|---|---|
@@ -361,7 +363,7 @@ To improve ownership safety and lifetime guarantees, csilk introduces an explici
 
 * **Owner binding**: every submitted operation records its owner and generation; completions reject stale callbacks before user code runs.
 * **Cancel safety**: cancellation is state-validated, so stop/close paths can retire operations without races.
-* **Backend adoption**: currently adopted in `(removed)`, `(removed)`, and `(removed)`; public callers still use the existing `csilk_io_timer_start()` / `csilk_io_timer_stop()` / `csilk_io_read_start()` / `csilk_io_read_stop()` / `csilk_io_close()` APIs.
+* **Backend adoption**: the op model was adopted by the native io_uring backend files (removed in `64b01e99`); public callers use the `csilk_io_timer_start()` / `csilk_io_timer_stop()` / `csilk_io_read_start()` / `csilk_io_read_stop()` / `csilk_io_close()` APIs.
 
 ### 2.9 Timer and Stream Lifetime Ownership
 
@@ -369,10 +371,12 @@ Timer lifetime is centralized through `_csilk_client_stop_timers()` in `src/http
 
 HTTP/2 stream lifetime is enforced via `csilk_ctx_t::h2_stream_owner`, set when a stream is created and checked on removal. This prevents one client from removing another client’s stream context.
 
-### 2.10 CMake Backend Abstraction
+### 2.10 I/O Backend (libuv single-track)
 
-The I/O backend selection is centralized under `csilk::io`, an interface target that exposes either `uring` or `csilk::libuv` plus backend-specific compile definitions/options. Downstream targets link `csilk::io` instead of duplicating conditional backend blocks.
+I/O is driven by libuv; the `csilk_io_*` surface in `include/csilk/core/sys_io.h` aliases the libuv handles and functions (`include/csilk/core/sys_io_backend.h`). On Linux, libuv may delegate I/O to io_uring at runtime via `UV_USE_IO_URING=1`. The dual-backend `csilk::io` interface target described in older revisions (exposing a native `uring` target) was removed in `64b01e99`.
 ## 2.11 Migration Summary
+
+> **Note (v2.0.3+)**: Items 1–4 describe the op model and native io_uring backend files, all removed in `64b01e99`; item 5–6 remain in force.
 
 The current refactor track introduces explicit runtime boundaries without breaking existing behavior:
 
@@ -1101,12 +1105,7 @@ csilk/
 │   │   │   ├── srv_impl.h         # Cross-file declarations for server split
 │   │   │   └── srv_internal.h     # Internal server types
 │   │   ├── test_utils.c           # Test OOM utilities
-│   │   └── uring/                 # io_uring backend (Linux-only, optional)
-│   │       ├── uring_server.c
-│   │       ├── uring_connection.c
-│   │       ├── uring_thread_pool.c
-│   │       ├── uring_internal.h
-│   │       └── uv_stubs.c
+│   │   └── (io_uring provided by libuv via UV_USE_IO_URING=1; no dedicated directory)
 │   ├── crypto/                    # Crypto primitives & algorithms
 │   │   ├── base64.c               # Base64/Base64URL encode/decode
 │   │   ├── sha1.c                 # SHA-1 hash (WebSocket handshake)

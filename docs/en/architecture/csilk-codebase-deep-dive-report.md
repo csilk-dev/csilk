@@ -1,5 +1,7 @@
 # Csilk (`csilk`) Codebase Architecture & Subsystem Deep-Dive Whitepaper
 
+> **Outdated-snapshot notice**: this report predates v2.0.3. Sections describing the native io_uring backend (`src/runtime/uring/*`, `CSILK_USE_URING=ON`, SQPOLL, `csilk::io` dual-backend target) are obsolete — the backend was removed in `64b01e99` and I/O is now single-track libuv (`UV_USE_IO_URING=1` runtime delegation on Linux). Treat the report as a historical snapshot, not current architecture.
+
 - **Version**: v0.5.2
 - **Date**: 2026-08-24
 - **Target Project**: Csilk (`csilk`) — High-Performance C23 Asynchronous Web Service & Agentic Runtime
