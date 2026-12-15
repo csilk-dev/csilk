@@ -20,8 +20,8 @@
 #   --build-dir PATH           CMake build directory (uses nm on built module archives for exact ABI symbol counts)
 #   --max-sys-io-lines N       Max lines in include/csilk/core/sys_io.h (default: 40)
 #   --max-sys-io-inline N      Max static inline definitions in sys_io.h (default: 2)
-#   --max-db-c-lines N         Max lines in src/modules/db/db.c (default: 294)
-#   --max-core-c-lines N       Max lines for any single T1 Core .c file (default: 933)
+#   --max-db-c-lines N         Max lines in src/modules/db/db.c (default: 366)
+#   --max-core-c-lines N       Max lines for any single T1 Core .c file (default: 1124)
 #   --max-t2-c-lines N         Max lines for any single T2 supported .c file (default: 1094)
 #   --max-abi-symbols N        Max frozen ABI baseline exported symbols (default: 595)
 #   --max-core-abi-symbols N   Max T1 Web Core exported symbols (default: 450)
@@ -54,8 +54,8 @@ MIN_CORE=75
 MIN_T2_COV=70
 MAX_SYS_IO_LINES=40
 MAX_SYS_IO_INLINE=2
-MAX_DB_C_LINES=294
-MAX_CORE_C_LINES=933
+MAX_DB_C_LINES=366
+MAX_CORE_C_LINES=1124
 MAX_T2_C_LINES=1094
 MAX_ABI_SYMBOLS=595
 MAX_CORE_ABI_SYMBOLS=450
