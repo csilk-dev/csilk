@@ -65,7 +65,7 @@ ctest --test-dir build_tsan --timeout 30 --output-on-failure
 
 | Directory | Scope |
 |-----------|-------|
-| `tests/core/` | Arena, Context, Router, Server, Connection, io_uring, RCU formal stress |
+| `tests/core/` | Arena, Context, Router, Server, Connection, I/O equivalence, RCU formal stress |
 | `tests/crypto/` | SHA-256, HMAC, Base64, bcrypt, crypto drivers |
 | `tests/middleware/` | Auth, CORS, CSRF, JWT, Rate limiting, WAF |
 | `tests/messaging/` | MPSC queue, Pub/Sub, WAL persistence, Raft consensus |

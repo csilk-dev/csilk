@@ -54,7 +54,7 @@ struct csilk_client_s {
     uint64_t           generation;   /**< ABA defense generation counter */
     csilk_conn_state_t state;        /**< 9-state connection lifecycle state machine */
 
-    csilk_io_tcp_t handle;           /**< Underlying I/O socket handle (libuv / io_uring) */
+    csilk_io_tcp_t handle;           /**< Underlying I/O socket handle (libuv) */
 
     csilk_io_timer_t timer;          /**< Keep-Alive idle timeout timer */
     csilk_io_timer_t read_timer;     /**< Request read timeout timer */

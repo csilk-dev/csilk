@@ -285,7 +285,7 @@ void test_concurrent_access(void) {
 csilk 的 CI 包含三个测试矩阵：
 
 1. **libuv 后端**（默认）— Linux + macOS，Debug 和 Release 模式
-2. **io_uring 后端**（可选）— Linux only，专用 `io_uring` job
+2. **io_uring 兼容性** — Linux only，专用 `io_uring` job（标准 libuv 构建 + `UV_USE_IO_URING=1` 运行时跑 ctest）
 3. **Fuzz 测试** — clang-19 仅 Linux
 
 ```yaml
@@ -314,22 +314,22 @@ jobs:
       - name: Run tests
         run: ctest --test-dir build --output-on-failure
 
-  build_uring:
+  io_uring:   # 与当前 .github/workflows/ci.yml 的 io_uring job 对应
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
-        run: sudo apt-get install -y cmake gcc-13 libyaml-dev libssl-dev zlib1g-dev
+        run: sudo apt-get install -y cmake clang libyaml-dev libssl-dev zlib1g-dev libuv1-dev
 
-      - name: Configure with io_uring
-        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Release  # 运行测试时 UV_USE_IO_URING=1 覆盖 io_uring
+      - name: Configure (libuv)
+        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DCSILK_BUILD_STABLE=ON
 
       - name: Build
-        run: cmake --build build_uring -j$(nproc)
+        run: cmake --build build -j$(nproc)
 
-      - name: Run tests
-        run: ctest --test-dir build_uring --output-on-failure
+      - name: Run tests with UV_USE_IO_URING=1
+        run: UV_USE_IO_URING=1 ctest --test-dir build --output-on-failure
 ```
 
 ### 7.2 测试通过条件

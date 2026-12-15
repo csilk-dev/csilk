@@ -112,17 +112,18 @@ cmake -B build_pgo_final -S . -DCMAKE_BUILD_TYPE=Release \
 make -C build_pgo_final -j$(nproc)
 ```
 
-### 2.6 io_uring 后端构建（Linux-only）
+### 2.6 io_uring 运行时委托（Linux-only）
 
-csilk 支持可选的 io_uring 后端，在 Linux 5.1+ 上提供更高的 I/O 性能：
+csilk 的 I/O 由 libuv 驱动；在 Linux 上可于运行时通过环境变量委托 libuv 使用 io_uring（无独立后端可构建）：
 
 ```bash
-# 使用 io_uring 后端构建
-cmake --build build -DCMAKE_BUILD_TYPE=Release  # run with UV_USE_IO_URING=1 to enable io_uring on Linux
+cmake --build build -DCMAKE_BUILD_TYPE=Release  # 构建不变；运行测试/服务时设 UV_USE_IO_URING=1 启用 io_uring
 make -j$(nproc)
+
+UV_USE_IO_URING=1 ./your_server   # Linux 5.1+，libuv 自动委托 io_uring；内核不支持时自动回退 epoll
 ```
 
-> **注意**: io_uring 后端需要 Linux 内核 ≥ 5.1（推荐 ≥ 5.6 以获得轮询模式支持）。libuv 后端在所有平台均可使用，是默认选项。
+> **注意**: 需要 Linux 内核 ≥ 5.1 且未禁用 io_uring（`/proc/sys/kernel/io_uring_disabled = 0`）。libuv 在所有平台均可用，是默认且唯一的构建后端。
 
 ### 2.7 静态库 vs 动态库
 

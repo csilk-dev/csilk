@@ -97,7 +97,7 @@ To ensure zero use-after-free (UAF) and prevent ABA race conditions during async
 ```
 
 - **Window Sizing**: Connection and stream windows are dynamically replenished with `WINDOW_UPDATE` frames.
-- **Write Backpressure**: DATA frames exceeding remaining stream or connection credits pause output and register drain watchers with libuv / io_uring.
+- **Write Backpressure**: DATA frames exceeding remaining stream or connection credits pause output and register drain watchers with the I/O backend (libuv).
 
 ---
 

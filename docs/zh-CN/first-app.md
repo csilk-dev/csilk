@@ -108,7 +108,7 @@ main(void)
 1. `csilk_router_new()` — 分配一个空的分段前缀树路由器。
 2. `csilk_router_add()` — 注册 `GET /hello` → `hello_handler`。处理器数组以 `NULL` 结尾。返回 `0` 表示成功，负值表示失败；调用者**必须**检查返回值。
 3. `csilk_server_new(router)` — 创建一个服务器，它接管路由器的所有权。`csilk_server_free()` 也会释放路由器。
-4. `csilk_server_run(server, 8080)` — 阻塞在 libuv/io_uring 事件循环上，在 8080 端口接受连接。
+4. `csilk_server_run(server, 8080)` — 阻塞在 libuv 事件循环上（Linux 可经 `UV_USE_IO_URING=1` 委托 io_uring），在 8080 端口接受连接。
 5. `csilk_server_free()` — 释放服务器及其拥有的路由器。
 
 ---

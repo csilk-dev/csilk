@@ -444,7 +444,7 @@ tests/
 │   ├── test_context.c      # 请求上下文
 │   ├── test_server.c       # 服务器生命周期
 │   ├── test_connection.c   # 连接管理
-│   ├── test_uring.c        # io_uring 后端
+│   ├── test_io_equivalence.c # I/O 等价性（libuv）
 │   ├── test_hot_reload.c   # RCU 热重载
 │   └── test_concurrency.c  # 并发测试
 ├── crypto/                  # 加密测试

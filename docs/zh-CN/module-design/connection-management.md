@@ -54,7 +54,7 @@ struct csilk_client_s {
     uint64_t           generation;   /**< ABA 防御代数序列号 */
     csilk_conn_state_t state;        /**< 连接 9 状态生命周期状态机 */
 
-    csilk_io_tcp_t handle;           /**< 底层 I/O 套接字句柄 (libuv / io_uring) */
+    csilk_io_tcp_t handle;           /**< 底层 I/O 套接字句柄 (libuv) */
 
     csilk_io_timer_t timer;          /**< 连接 Keep-Alive 空闲超时定时器 */
     csilk_io_timer_t read_timer;     /**< 请求读取超时定时器 */

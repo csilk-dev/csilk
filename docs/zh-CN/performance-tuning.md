@@ -322,20 +322,13 @@ HEAPPROFILE=/tmp/csilk.heap ./example_server
 
 ### 4.4 io_uring 评估
 
-csilk 支持两种 io_uring 使用方式：
+csilk 通过 libuv 使用 io_uring（无需单独编译后端）：
 
-1. **libuv io_uring 轮询后端**（自动，无需代码修改）：
-   ```bash
-   UV_USE_IO_URING=1 ./example_server
-   ```
-   这利用 libuv v1.48.0+ 内置的 io_uring 支持（Linux Kernel 6.1+）。
+```bash
+UV_USE_IO_URING=1 ./your_server   # Linux Kernel 5.1+，libuv 自动启用 io_uring
+```
 
-2. **原生 io_uring 后端**（编译时切换，更高性能）：
-   ```bash
-   UV_USE_IO_URING=1 ./your_server  # 运行时启用 libuv io_uring 后端（Linux）
-   make -j$(nproc)
-   ```
-   通过环境变量 `UV_USE_IO_URING=1` 让 libuv 使用 io_uring，`csilk_io_*` 抽象保持不变。需要 Linux 5.1+ 且内核允许 io_uring。
+通过 `UV_USE_IO_URING=1` 让 libuv 使用 io_uring；`csilk_io_*` 抽象保持不变。若内核不支持（≥5.1 且未禁用），libuv 会自动回退到 epoll。
 
 | 指标 | epoll | libuv io_uring（UV_USE_IO_URING=1） | 说明 |
 |:-----|:-----:|:--------------------------------------:|------|

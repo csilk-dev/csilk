@@ -114,7 +114,7 @@ main(void)
    failure; callers **must** check the return value.
 3. `csilk_server_new(router)` — creates a server that takes ownership of the
    router. `csilk_server_free()` will also free the router.
-4. `csilk_server_run(server, 8080)` — blocks on the libuv/io_uring event loop,
+4. `csilk_server_run(server, 8080)` — blocks on the libuv event loop (io_uring-capable on Linux via `UV_USE_IO_URING=1`),
    accepting connections on port 8080.
 5. `csilk_server_free()` — releases the server and its owned router.
 
