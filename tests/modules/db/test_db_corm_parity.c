@@ -761,13 +761,8 @@ test_high_concurrency_stress_async_and_pg_error_boundary(void)
 {
     printf("[10] test_high_concurrency_stress_async_and_pg_error_boundary...\n");
 
-    const char* tmpdir = getenv("TMPDIR");
-    if (!tmpdir || tmpdir[0] == '\0') {
-        tmpdir = "/tmp";
-    }
     char db_path[256];
-    snprintf(db_path, sizeof(db_path), "%s/csilk_corm_stress_XXXXXX", tmpdir);
-    int fd = mkstemp(db_path);
+    int  fd = csilk_test_mkstemp(db_path, sizeof(db_path), "csilk_corm_stress");
     assert(fd >= 0);
     close(fd);
     char wal_path[280], shm_path[280];
