@@ -724,9 +724,16 @@ csilk_session_free(csilk_ctx_t* c, csilk_session_t* s)
     /* Capture the id before the ctx clear: _session_ctx_release() may drop
      * the last reference and free the session, so s->id is not readable
      * afterwards.  No final session_unref() here — this request's reference
-     * is the "_session" ctx slot, released by the clear below. */
+     * is the "_session" ctx slot, released by the clear below.
+     *
+     * The memcpy below is safe: the guard above proves the ctx slot still
+     * maps to s (holding a live ref, ref_count >= 1), and
+     * remove_session_locked() only drops the store-membership ref — it
+     * never touches the ctx ref.  (clang-analyzer unix.Malloc reports a
+     * false UAF here: it models the store unref as a potential last release
+     * without seeing the ctx-slot reference.) */
     char freed_id[CSILK_MW_UUID_BUF_SIZE];
-    memcpy(freed_id, s->id, sizeof(freed_id));
+    memcpy(freed_id, s->id, sizeof(freed_id)); // NOLINT(clang-analyzer-unix.Malloc)
 
     if (c) {
         /* Clears "_session" and invokes _session_ctx_release() to drop context ref. */
