@@ -479,7 +479,11 @@ test_live_reverse_proxy(const csilk_http_client_ops_t* ops)
     assert(strstr(resp.body, "body={\"msg\":\"hi\"}") != nullptr);
     ops->response_free(&resp);
 
-    /* reverse_proxy_ext(): dead upstream fails after retries -> 502 */
+    /* reverse_proxy_ext(): dead upstream fails after retries.
+     * Expected gateway-family code: 502 (Bad Gateway, immediate
+     * ECONNREFUSED) or 504 (Gateway Timeout, when the platform's loopback
+     * connect to the dead port times out instead of refusing fast —
+     * observed on some Windows runners). */
     snprintf(target, sizeof(target), "http://127.0.0.1:%d/dead-ext", px_port);
     csilk_http_client_req_t ext_dead_req = {
         .method = "GET",
@@ -489,7 +493,11 @@ test_live_reverse_proxy(const csilk_http_client_ops_t* ops)
     };
     memset(&resp, 0, sizeof(resp));
     assert(ops->request(cli, &ext_dead_req, &resp) == 0);
-    assert(resp.status == 502);
+    if (resp.status != 502 && resp.status != 504) {
+        printf("dead-ext: unexpected gateway status %d\n", resp.status);
+        fflush(stdout);
+    }
+    assert(resp.status == 502 || resp.status == 504);
     ops->response_free(&resp);
 
     ops->destroy(cli);
