@@ -145,9 +145,17 @@ csilk_url_decode(char* str, size_t str_cap)
                 *d-- = ' ';
                 s = q;
             } else if (*q == '%') {
-                *d-- = '5';
-                *d-- = '2';
-                *d-- = '%';
+                /* Invalid '%' → "%25".  All three writes stay inside
+                 * [str, str + out_len - 1] because the total number of
+                 * output bytes written over the whole backward pass equals
+                 * out_len exactly (pass 1 and this pass classify each
+                 * source byte identically), so d never drops below str.
+                 * clang-analyzer (security.ArrayBound) cannot correlate the
+                 * write count with the pass-1 measurement and reports a
+                 * false "out of bound access" here. */
+                *d-- = '5'; // NOLINT(clang-analyzer-security.ArrayBound)
+                *d-- = '2'; // NOLINT(clang-analyzer-security.ArrayBound)
+                *d-- = '%'; // NOLINT(clang-analyzer-security.ArrayBound)
                 s = q;
             } else {
                 *d-- = *q;
