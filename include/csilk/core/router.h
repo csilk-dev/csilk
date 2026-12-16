@@ -6,7 +6,7 @@
  * Supports dynamic path segments (:param), wildcards (*wildcard),
  * route metadata for OpenAPI generation, and permission annotations.
  *
- * @version 2.0.3
+ * @version 2.0.4
  * @copyright MIT License
  */
 

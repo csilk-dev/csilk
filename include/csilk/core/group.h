@@ -6,7 +6,7 @@
  * Groups allow sharing a common prefix and middleware set across multiple
  * routes (e.g., "/api/v1").  Supports nesting via csilk_group_group.
  *
- * @version 2.0.3
+ * @version 2.0.4
  * @copyright MIT License
  */
 

@@ -32,7 +32,7 @@
  *   csilk_app_run(app, 8080);
  *   csilk_app_free(app);
  *
- * @version 2.0.3
+ * @version 2.0.4
  * @copyright MIT License
  */
 

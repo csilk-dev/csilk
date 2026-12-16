@@ -1,6 +1,6 @@
 # csilk Architecture Whitepaper & Technical Manual
 
-> **Version**: 2.0.3 | **Last updated**: 2026-12-10
+> **Version**: 2.0.4 | **Last updated**: 2026-12-16
 
 csilk is a lightweight (~150KB static binary, < 2MB RSS per 10K keep-alive connections) HTTP web framework written in C, delivering **P99 latency ≤ 5ms under 10K QPS** on commodity hardware. It adopts a **layered event-driven architecture** combined with an **onion middleware model**, inspired by Go's Gin framework and powered by libuv (with Linux `UV_USE_IO_URING=1` runtime support), llhttp, nghttp2, and yyjson. The framework supports zero-copy HTTP parsing, SIMD-accelerated radix-tree routing, and lock-free per-worker connection pools for multi-core scalability.
 

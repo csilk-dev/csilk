@@ -8,7 +8,7 @@
 
 # AI 引擎使用指南
 
-> **Version**: 2.0.3 | **Last updated**: 2026-12-10
+> **Version**: 2.0.4 | **Last updated**: 2026-12-16
 
 csilk 的 AI 引擎提供了一个供应商无关的统一接口，用于集成大语言模型（LLM）和向量嵌入服务。支持 OpenAI、Ollama 等后端，可通过 `csilk_ai_register_driver` 注册自定义驱动。
 

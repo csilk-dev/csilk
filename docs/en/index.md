@@ -2,7 +2,7 @@
 
 [English](index.md) | [中文](zh-CN/index.md)
 
-> **Version**: 2.0.3 | **Last updated**: 2026-12-10
+> **Version**: 2.0.4 | **Last updated**: 2026-12-16
 
 csilk is a lightweight (~150KB static binary, < 2MB RSS per 10K keep-alive connections) HTTP web framework written in C, delivering **P99 latency ≤ 5ms under 10K QPS** on commodity hardware. Built on **libuv (with Linux `UV_USE_IO_URING=1` runtime support)**, llhttp, nghttp2, and yyjson, it achieves ~50K QPS throughput (4-core single worker) with linear scaling to ~200K QPS on 16-core multi-worker mode. Developers **MUST** compile with C23 support (GCC 13+ or Clang 19+). Public API **MUST** be used through the `csilk_ctx_t*` opaque handle — direct struct access is **NOT** part of the stable ABI. All resource management **SHOULD** prefer arena allocation (~3 CPU instructions per alloc, ≤ 5ns reset) over heap `malloc`/`free`.
 

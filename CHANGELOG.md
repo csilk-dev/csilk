@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-12-16
+
 ### Added
 
 - **Optional CORM database backend (`-DCSILK_DB_USE_CORM=ON`)**: backs `csilk_db` built-in `"sqlite"` and `"postgres"` drivers with CORM (`src/modules/db/corm_driver.c`) while preserving `csilk_db`'s frozen ABI, prepared statements, and transaction savepoint semantics; auto-fetches CORM (`v1.0.3` by default) via `FetchContent` or uses `CSILK_CORM_SOURCE_DIR`.

@@ -18,7 +18,7 @@
  *   6. Register built-in endpoints: /openapi.json, /docs, /csilk-docs/.
  *
  * @copyright MIT License
- * @version 2.0.3
+ * @version 2.0.4
  */
 
 #include "csilk/app/app.h"

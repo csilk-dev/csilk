@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-12-16
+
 ### 新增
 
 - **可选 CORM 数据库后端（`-DCSILK_DB_USE_CORM=ON`）**：通过 CORM 实现 `csilk_db` 内置 `"sqlite"` 与 `"postgres"` 驱动（`src/modules/db/corm_driver.c`），完整保留 `csilk_db` 冻结 ABI、预编译语句与事务保存点语义；支持通过 `FetchContent` 自动拉取（默认 `v1.0.3`）或通过 `CSILK_CORM_SOURCE_DIR` 指定本地源码树。

@@ -1,6 +1,6 @@
 # 服务器核心设计
 
-> **版本**: 2.0.3 | **最后更新**: 2026-12-10
+> **版本**: 2.0.4 | **最后更新**: 2026-12-16
 
 csilk 的 Server Core 是框架的基石——基于统一 I/O 抽象层（`csilk_io_*`，libuv 单轨后端；Linux 可经 `UV_USE_IO_URING=1` 委托 io_uring）管理事件循环、TCP 监听、多 worker 连接池、TLS/SSL 握手、HTTP/2 ALPN 协商、钩子系统、流式背压以及优雅关闭。所有的连接 I/O、HTTP 解析和请求分发都在此之上构建。单 worker 模式实测可达 ~50K QPS (P99 ≤ 5ms) 于 4 核 CPU；多 worker 模式线性扩展至 ~200K QPS (16 核, P99 ≤ 8ms)。
 

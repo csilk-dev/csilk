@@ -7,7 +7,7 @@
  * needed by the request context, router, server, middleware,
  * WebSocket, SSE, and utility APIs.
  *
- * @version 2.0.3
+ * @version 2.0.4
  * @copyright MIT License
  */
 
