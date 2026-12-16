@@ -531,6 +531,18 @@ on_message_complete(llhttp_t* p)
         }
     }
     llhttp_pause(p);
+    /* The full request has been received — stop the read timeout timer.
+     * Without this, an async/SSE/long-polling response that does not
+     * immediately call _csilk_handle_post_response() would keep the
+     * read_timer running, and on_read_timeout() would forcibly close the
+     * connection after read_timeout_ms (default 30s) even though the
+     * server is still actively streaming the response.
+     * Guard: read_timer may not be initialized on clients created outside
+     * the normal connection path (e.g. unit tests that feed raw bytes).
+     */
+    if (client->read_timer.data != nullptr) {
+        csilk_io_timer_stop(&client->read_timer);
+    }
     _csilk_dispatch_request(&client->ctx);
 
     return 0;

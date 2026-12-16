@@ -215,6 +215,7 @@ set(CSILK_APP_TESTS
     test_hooks
     test_hooks_rcu
     test_jsonrpc_frames
+    test_sse_read_timeout
 )
 
 # -- Middleware tests --

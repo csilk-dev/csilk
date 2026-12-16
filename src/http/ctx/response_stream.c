@@ -232,6 +232,17 @@ csilk_response_write(csilk_ctx_t* c, const uint8_t* data, size_t len)
     }
 
     _csilk_conn_set_state(client, CSILK_CONN_STREAMING);
+    /* Defensive: ensure the read timeout timer is stopped once we enter
+     * streaming mode.  The primary stop happens in on_message_complete()
+     * (http1_parse.c), but this guards any code path that begins streaming
+     * without first stopping read_timer, preventing on_read_timeout() from
+     * forcibly closing an in-progress async/SSE response.
+     * Guard: read_timer may not be initialized on clients created outside
+     * the normal connection path (e.g. unit tests that feed raw bytes).
+     */
+    if (client->read_timer.data != nullptr) {
+        csilk_io_timer_stop(&client->read_timer);
+    }
     size_t q = _csilk_client_get_write_queue_size(client);
 
     if (c->max_write_buffer_size > 0 &&
